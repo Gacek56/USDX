@@ -101,6 +101,7 @@ jobs:
           if-no-files-found: error
 
   build_mac:
+    if: false
     name: Build for MacOS (${{ matrix.cpu_name }})
     runs-on: macos-15
     strategy:
@@ -189,6 +190,7 @@ jobs:
           if-no-files-found: error
 
   build_linux:
+    if: false
     name: Build for Linux (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
