@@ -101,7 +101,6 @@ jobs:
           if-no-files-found: error
 
   build_mac:
-    if: false
     name: Build for MacOS (${{ matrix.cpu_name }})
     runs-on: macos-15
     strategy:
@@ -153,6 +152,9 @@ jobs:
           key: mac-fpc-${{ hashFiles('dists/macos/make_fpc.sh') }}-${{ env.DEPLOYMENT_TARGET_ARM64 }}-${{ env.DEPLOYMENT_TARGET_X86_64 }}
       - name: Build FPC
         if: steps.restore-fpc.outputs.cache-hit != 'true'
+        env:
+          # Homebrew ships FPC 3.2.4, but its sources only accept 3.2.2 as starting compiler
+          OVERRIDEVERSIONCHECK: 1
         run: |
           brew install fpc
           INSTALL_PREFIX=$GITHUB_WORKSPACE/fpc dists/macos/make_fpc.sh
@@ -190,7 +192,6 @@ jobs:
           if-no-files-found: error
 
   build_linux:
-    if: false
     name: Build for Linux (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
