@@ -345,6 +345,9 @@ uses
   UScreenJukeboxOptions         in 'screens\UScreenJukeboxOptions.pas',
   UScreenJukeboxPlaylist        in 'screens\UScreenJukeboxPlaylist.pas',
   UScreenSongFolder             in 'screens\UScreenSongFolder.pas',
+  UFileEncoding                 in 'base\UFileEncoding.pas',
+  UScreenFileEncoding           in 'screens\UScreenFileEncoding.pas',
+  UScreenFileEncodingList       in 'screens\UScreenFileEncodingList.pas',
 
   UAvatars                in 'base\UAvatars.pas',
   UScreenAbout            in 'screens\UScreenAbout.pas',

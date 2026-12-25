@@ -56,6 +56,8 @@
 080  UScreenOptionsWebcam
 081  UScreenOptionsJukebox
 082  UScreenSongFolder
+083  UScreenFileEncoding
+084  UScreenFileEncodingList
 
 ---  UScreenPopup
 

@@ -167,6 +167,9 @@ type
       Tabs:           integer;
       TabsAtStartup:  integer; // Tabs at Startup fix
       Sorting:        integer;
+      FileEncodingScores: integer; // file encoding tool: also change scores and playlists
+      FileEncodingAtStart: integer; // file encoding tool: check the files at the start of the game
+      FileEncodingBackup: integer; // file encoding tool: make a backup
       SongFolderMenu: integer; // show the folder selection in front of the song selection
       SongFolder:     UTF8String; // only show songs of this folder below the song dir (empty: all)
       ShowScores:     integer;
@@ -340,6 +343,7 @@ type
       procedure SaveWebcamSettings();
       procedure SaveNumberOfPlayers;
       procedure SaveSongFolder;
+      procedure SaveFileEncodingOptions;
       procedure SaveSingTimebarMode;
       procedure SaveJukeboxTimebarMode;
 
@@ -383,6 +387,9 @@ const
   IDifficulty:  array[0..2] of UTF8String = ('Easy', 'Medium', 'Hard');
   ITabs:        array[0..1] of UTF8String = ('Off', 'On');
   ISongFolderMenu: array[0..1] of UTF8String = ('Off', 'On');
+  IFileEncodingScores: array[0..1] of UTF8String = ('Off', 'On');
+  IFileEncodingAtStart: array[0..1] of UTF8String = ('Off', 'On');
+  IFileEncodingBackup: array[0..1] of UTF8String = ('Off', 'On');
 
 const
   ISorting:      array[0..10] of UTF8String = ('Edition', 'Genre', 'Language', 'Folder', 'Title', 'Artist', 'Artist2', 'Year', 'Year Reversed', 'Decade', 'Playlist');
@@ -1819,6 +1826,9 @@ begin
   Sorting := ReadArrayIndex(ISorting, IniFile, 'Game', 'Sorting', Ord(sArtist));
 
   // Song Folder (preselection by the name of the first folder below the song dir)
+  FileEncodingScores := ReadArrayIndex(IFileEncodingScores, IniFile, 'Game', 'FileEncodingScores', 1);
+  FileEncodingAtStart := ReadArrayIndex(IFileEncodingAtStart, IniFile, 'Game', 'FileEncodingAtStart', 0);
+  FileEncodingBackup := ReadArrayIndex(IFileEncodingBackup, IniFile, 'Game', 'FileEncodingBackup', 1);
   SongFolderMenu := ReadArrayIndex(ISongFolderMenu, IniFile, 'Game', 'SongFolderMenu', 1);
   SongFolder := Trim(IniFile.ReadString('Game', 'SongFolder', ''));
 
@@ -2154,6 +2164,9 @@ begin
 
     // Song Folder
     IniFile.WriteString('Game', 'SongFolderMenu', ISongFolderMenu[SongFolderMenu]);
+    IniFile.WriteString('Game', 'FileEncodingScores', IFileEncodingScores[FileEncodingScores]);
+    IniFile.WriteString('Game', 'FileEncodingAtStart', IFileEncodingAtStart[FileEncodingAtStart]);
+    IniFile.WriteString('Game', 'FileEncodingBackup', IFileEncodingBackup[FileEncodingBackup]);
     IniFile.WriteString('Game', 'SongFolder', SongFolder);
 
     // Show Scores
@@ -2598,6 +2611,20 @@ begin
   IniFile := TSafeIniFile.Create(Filename.ToNative, 'TIni.SaveSongFolder');
   try
     IniFile.WriteString('Game', 'SongFolder', SongFolder);
+  finally
+    IniFile.Free;
+  end;
+end;
+
+procedure TIni.SaveFileEncodingOptions;
+var
+  IniFile: TIniFile;
+begin
+  IniFile := TSafeIniFile.Create(Filename.ToNative, 'TIni.SaveFileEncodingOptions');
+  try
+    IniFile.WriteString('Game', 'FileEncodingScores', IFileEncodingScores[FileEncodingScores]);
+    IniFile.WriteString('Game', 'FileEncodingAtStart', IFileEncodingAtStart[FileEncodingAtStart]);
+    IniFile.WriteString('Game', 'FileEncodingBackup', IFileEncodingBackup[FileEncodingBackup]);
   finally
     IniFile.Free;
   end;
