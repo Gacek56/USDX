@@ -361,8 +361,10 @@ end;
 
 function TScreenSongFolder.IsAvailable: boolean;
 begin
-  // themes that are not based on the default theme may lack this screen
-  if (Length(Theme.SongFolder.ButtonFolder.Text) < 2) then
+  // disabled in the options, or missing in a theme that is not based on the
+  // default theme
+  if (Ini.SongFolderMenu = 0) or
+     (Length(Theme.SongFolder.ButtonFolder.Text) < 2) then
   begin
     Result := false;
     Exit;
