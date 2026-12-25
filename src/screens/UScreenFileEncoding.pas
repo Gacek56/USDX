@@ -122,7 +122,7 @@ uses
 
 type
   // order of the widgets in Create
-  TInteractionID = (iBackup, iScores, iAtStart, iCheck, iRestore, iCopy, iFields, iExit);
+  TInteractionID = (iBackup, iScores, iAtStart, iCopy, iFields, iCheck, iRestore, iExit);
 
   TStartupCheck = (scWaiting, scRunning, scDone);
 
@@ -200,10 +200,10 @@ begin
     [Language.Translate('OPTION_VALUE_OFF'), Language.Translate('OPTION_VALUE_ON')]);
   AddSelectSlide(Theme.FileEncoding.SelectAtStart, Ini.FileEncodingAtStart,
     [Language.Translate('OPTION_VALUE_OFF'), Language.Translate('OPTION_VALUE_ON')]);
-  AddButton(Theme.FileEncoding.ButtonCheck);
-  AddButton(Theme.FileEncoding.ButtonRestore);
   AddButton(Theme.FileEncoding.ButtonCopy);
   AddButton(Theme.FileEncoding.ButtonFields);
+  AddButton(Theme.FileEncoding.ButtonCheck);
+  AddButton(Theme.FileEncoding.ButtonRestore);
   AddButton(Theme.FileEncoding.ButtonExit);
 
   Interaction := Ord(iCheck);
@@ -340,8 +340,8 @@ begin
   Count := 0;
   for I := 0 to High(Ini.FileEncodingFields) do
     Inc(Count, Ini.FileEncodingFields[I]);
-  if (Length(Button[Ord(iFields) - Ord(iCheck)].Text) > 0) then
-    Button[Ord(iFields) - Ord(iCheck)].Text[0].Text :=
+  if (Length(Button[Ord(iFields) - Ord(iCopy)].Text) > 0) then
+    Button[Ord(iFields) - Ord(iCopy)].Text[0].Text :=
       Format(Language.Translate('FILE_ENCODING_FIELDS'), [Count]);
 end;
 
