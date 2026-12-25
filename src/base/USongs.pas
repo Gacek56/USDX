@@ -660,7 +660,7 @@ var
   I: integer;
 begin
   ActiveFolder := '';
-  if (Ini.SongFolder = '') then
+  if (Ini.SongFolderMenu = 0) or (Ini.SongFolder = '') then
     Exit;
 
   for I := 0 to Songs.SongList.Count - 1 do
