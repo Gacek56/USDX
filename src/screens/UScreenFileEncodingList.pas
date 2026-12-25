@@ -41,11 +41,14 @@ uses
   UThemes;
 
 type
-  { Shows the files found by the file encoding tool or its backups. }
+  TFileEncodingListMode = (lmConvert, lmBackups, lmRestore);
+
+  { Shows the files found by the file encoding tool, its backups or the files
+    of a backup. }
   TScreenFileEncodingList = class(TMenu)
     private
       Backups:      TEncodingBackupArray;
-      BackupMode:   boolean;
+      Mode:         TFileEncodingListMode;
       ReturnScreen: PMenu;
       ShownFiles:   array of integer; // indices of the files that match the filter
       Filter:       integer;          // 0: only found files, 1: all files
@@ -58,6 +61,10 @@ type
       function  GetCount: integer;
       function  GetFile(Index: integer): TEncodingFile;
       function  OnRow: boolean;
+      procedure SetMode(AMode: TFileEncodingListMode; const Title: UTF8String);
+      procedure GetFileRow(Item: TEncodingFile; out Mark, Caption, Info: UTF8String);
+      procedure GetRestoreRow(Item: TRestoreFile; out Mark, Caption, Info: UTF8String);
+      function  GetDetails: UTF8String;
       procedure UpdateFilter;
       procedure SelectEntry(Index: integer);
       procedure UpdateRows;
@@ -79,8 +86,10 @@ type
       // false if there is no backup
       function  ShowBackups(const BaseDir: IPath): boolean;
 
+      procedure ShowRestoreFiles;
+
       procedure Convert;
-      procedure RestoreSelected;
+      procedure Restore;
   end;
 
 const
@@ -100,23 +109,25 @@ uses
 const
   ROW_COUNT          = 7;
   ROW_DISTANCE       = 44;
-  MAX_CAPTION_LENGTH = 46;
+  MAX_CAPTION_LENGTH = 40;
   MAX_DETAIL_LENGTH  = 80;
 
   // interactions
   INT_FILTER   = 0;
   INT_ROW      = 1; // first row
-  INT_CONTINUE = INT_ROW + ROW_COUNT;
+  INT_ALL      = INT_ROW + ROW_COUNT;
+  INT_CONTINUE = INT_ALL + 1;
   INT_CANCEL   = INT_CONTINUE + 1;
 
   // buttons
-  BUTTON_CONTINUE = ROW_COUNT;
+  BUTTON_ALL      = ROW_COUNT;
+  BUTTON_CONTINUE = BUTTON_ALL + 1;
   BUTTON_CANCEL   = BUTTON_CONTINUE + 1;
 
 procedure OnRestorePopup(Value: boolean; Data: Pointer);
 begin
   if Value then
-    ScreenFileEncodingList.RestoreSelected;
+    ScreenFileEncodingList.Restore;
 end;
 
 procedure OnConvertPopup(Value: boolean; Data: Pointer);
@@ -134,7 +145,7 @@ begin
   Offset := 0;
   Selected := 0;
   Filter := 0;
-  BackupMode := false;
+  Mode := lmConvert;
   ReturnScreen := @ScreenFileEncoding;
 
   LoadFromTheme(Theme.FileEncodingList);
@@ -150,6 +161,7 @@ begin
     Row := AddButton(Theme.FileEncodingList.ButtonRow);
     Button[Row].Y := Theme.FileEncodingList.ButtonRow.Y + I * ROW_DISTANCE;
   end;
+  AddButton(Theme.FileEncodingList.ButtonAll);
   AddButton(Theme.FileEncodingList.ButtonContinue);
   AddButton(Theme.FileEncodingList.ButtonCancel);
 
@@ -177,6 +189,8 @@ begin
       begin
         if OnRow then
           Choose
+        else if (Interaction = INT_ALL) then
+          ToggleAll
         else if (Interaction = INT_CONTINUE) then
           Continue
         else if (Interaction = INT_CANCEL) then
@@ -212,10 +226,14 @@ begin
           else
             ChangeEncoding(-1);
         end
-        else if (Interaction = INT_CONTINUE) then
-          Interaction := INT_CANCEL
-        else if Button[BUTTON_CONTINUE].Visible then
-          Interaction := INT_CONTINUE;
+        else if (Mode <> lmBackups) then
+        begin
+          // the buttons are next to each other
+          if (PressedKey = SDLK_RIGHT) and (Interaction < INT_CANCEL) then
+            Interaction := Interaction + 1
+          else if (PressedKey = SDLK_LEFT) and (Interaction > INT_ALL) then
+            Interaction := Interaction - 1;
+        end;
       end;
 
     SDLK_PAGEDOWN:
@@ -308,15 +326,22 @@ begin
     Log.LogWarn('No Entry for Help-ID ' + ID, 'ScreenFileEncodingList');
 end;
 
+procedure TScreenFileEncodingList.SetMode(AMode: TFileEncodingListMode; const Title: UTF8String);
+begin
+  Mode := AMode;
+  Text[TextTitle].Text := Language.Translate(Title);
+  SelectsS[0].Visible := (Mode = lmConvert);
+  Button[BUTTON_ALL].Visible := (Mode <> lmBackups);
+  Button[BUTTON_CONTINUE].Visible := (Mode <> lmBackups);
+  ReturnScreen := @ScreenFileEncoding;
+end;
+
 procedure TScreenFileEncodingList.ShowFiles(AReturnScreen: PMenu);
 begin
-  BackupMode := false;
+  SetMode(lmConvert, 'FILE_ENCODING_LIST_FILES');
   ReturnScreen := AReturnScreen;
-  Text[TextTitle].Text := Language.Translate('FILE_ENCODING_LIST_FILES');
-  SelectsS[0].Visible := true;
   SelectsS[0].SelectedOption := 0;
   Filter := 0;
-  Button[BUTTON_CONTINUE].Visible := true;
   UpdateFilter;
   SelectEntry(0);
 end;
@@ -327,13 +352,15 @@ begin
   Result := (Length(Backups) > 0);
   if Result then
   begin
-    BackupMode := true;
-    ReturnScreen := @ScreenFileEncoding;
-    Text[TextTitle].Text := Language.Translate('FILE_ENCODING_LIST_BACKUPS');
-    SelectsS[0].Visible := false;
-    Button[BUTTON_CONTINUE].Visible := false;
+    SetMode(lmBackups, 'FILE_ENCODING_LIST_BACKUPS');
     SelectEntry(0);
   end;
+end;
+
+procedure TScreenFileEncodingList.ShowRestoreFiles;
+begin
+  SetMode(lmRestore, 'FILE_ENCODING_LIST_RESTORE');
+  SelectEntry(0);
 end;
 
 procedure TScreenFileEncodingList.UpdateFilter;
@@ -358,10 +385,11 @@ end;
 
 function TScreenFileEncodingList.GetCount: integer;
 begin
-  if BackupMode then
-    Result := Length(Backups)
-  else
-    Result := Length(ShownFiles);
+  case Mode of
+    lmBackups: Result := Length(Backups);
+    lmRestore: Result := ScreenFileEncoding.Tool.RestoreCount;
+    else       Result := Length(ShownFiles);
+  end;
 end;
 
 function TScreenFileEncodingList.GetFile(Index: integer): TEncodingFile;
@@ -387,11 +415,153 @@ begin
   UpdateRows;
 end;
 
+procedure AddItem(var List: UTF8String; const Item: UTF8String);
+begin
+  if (List <> '') then
+    List := List + ', ';
+  List := List + Item;
+end;
+
+function GetCaption(const Artist, Title: UTF8String): UTF8String;
+begin
+  Result := Title;
+  if (Artist <> '') then
+    Result := Artist + ' - ' + Title;
+  Result := ShortenText(Result, MAX_CAPTION_LENGTH);
+end;
+
+procedure TScreenFileEncodingList.GetFileRow(Item: TEncodingFile; out Mark, Caption, Info: UTF8String);
+begin
+  Mark := '[  ] ';
+  Info := FileEncodingName(Item.Encoding);
+  case Item.Info.Status of
+    fsOK:
+      begin
+        Mark := '';
+        Info := 'OK';
+      end;
+    fsUnreadable:
+      begin
+        Mark := '';
+        Info := Language.Translate('FILE_ENCODING_ROW_UNREADABLE');
+      end;
+    fsUncertain:
+      Info := Info + ' ?';
+    else
+      if (Item.Encoding = feUTF8) then
+      begin
+        // only a detail is wrong
+        if (Item.Info.WrongTag <> '') then
+          Info := '#ENCODING:' + ShortenText(Item.Info.WrongTag, 12)
+        else if Item.Info.HasBOM then
+          Info := 'UTF-8 BOM'
+        else
+          Info := '';
+      end;
+      if (Item.Info.Fields <> '') then
+        AddItem(Info, Language.Translate('FILE_ENCODING_ROW_FIELDS'));
+  end;
+  if Item.Selected then
+    Mark := '[x] ';
+  Caption := GetCaption(Item.Text.Artist, Item.Text.Title);
+end;
+
+procedure TScreenFileEncodingList.GetRestoreRow(Item: TRestoreFile; out Mark, Caption, Info: UTF8String);
+begin
+  Mark := '';
+  if Item.CanRestore then
+  begin
+    if Item.Selected then
+      Mark := '[x] '
+    else
+      Mark := '[  ] ';
+  end;
+  Caption := GetCaption(Item.Artist, Item.Title);
+
+  // the reason is more important if the file cannot be restored
+  Info := '';
+  case Item.State of
+    rsOriginal: Info := Language.Translate('FILE_ENCODING_STATE_ORIGINAL');
+    rsNoFolder: Info := Language.Translate('FILE_ENCODING_STATE_NO_FOLDER');
+    rsDamaged:  Info := Language.Translate('FILE_ENCODING_STATE_DAMAGED');
+    else
+      if Item.EncodingChanged then
+        AddItem(Info, Language.Translate('FILE_ENCODING_ROW_ENCODING'));
+      if Item.FieldsChanged then
+        AddItem(Info, Language.Translate('FILE_ENCODING_ROW_FIELDS'));
+      if Item.TextChanged then
+        AddItem(Info, Language.Translate('FILE_ENCODING_ROW_TEXT'));
+      if (Item.State = rsChanged) then
+        Info := Info + ' (!)';
+  end;
+end;
+
+// text below the list
+function TScreenFileEncodingList.GetDetails: UTF8String;
+var
+  Item: TEncodingFile;
+  RestoreItem: TRestoreFile;
+  Changes: UTF8String;
+begin
+  Result := '';
+  if (GetCount = 0) then
+    Exit;
+
+  case Mode of
+    lmBackups:
+      begin
+        Result := ShortenPath(Backups[Selected].Dir, MAX_DETAIL_LENGTH) + '\n' +
+          Language.Translate('FILE_ENCODING_HINT_RESTORE');
+        if Backups[Selected].Full then
+          Result := Result + '\n' + Language.Translate('FILE_ENCODING_ONLY_TXT');
+      end;
+
+    lmRestore:
+      begin
+        RestoreItem := ScreenFileEncoding.Tool.RestoreFiles[Selected];
+        Changes := '';
+        if RestoreItem.EncodingChanged then
+          Changes := Language.Translate('FILE_ENCODING_ROW_ENCODING') + ': ' + RestoreItem.OldEncoding + ' -> UTF-8';
+        if RestoreItem.FieldsChanged and (RestoreItem.Fields <> '') then
+        begin
+          if (Changes <> '') then
+            Changes := Changes + '   ';
+          Changes := Changes + Language.Translate('FILE_ENCODING_ROW_FIELDS') + ': ' + ShortenText(RestoreItem.Fields, 40);
+        end;
+        if (Changes <> '') then
+          Result := Changes + '\n';
+        Result := Result + ShortenPath(RestoreItem.Filename, MAX_DETAIL_LENGTH);
+        case RestoreItem.State of
+          rsChanged:       Result := Result + '\n' + Language.Translate('FILE_ENCODING_STATE_CHANGED');
+          rsChangedByTool: Result := Result + '\n' + Language.Translate('FILE_ENCODING_STATE_TOOL');
+          rsMissing:       Result := Result + '\n' + Language.Translate('FILE_ENCODING_STATE_MISSING');
+          rsReady:         Result := Result + '\n' + Language.Translate('FILE_ENCODING_HINT_SELECT');
+        end;
+      end;
+
+    else
+      begin
+        Item := GetFile(Selected);
+        Result := ShortenPath(Item.Filename, MAX_DETAIL_LENGTH);
+        if (Item.Info.Fields <> '') then
+          Result := Format(Language.Translate('FILE_ENCODING_USELESS'), [ShortenText(Item.Info.Fields, 60)]) + '\n' + Result
+        else if (Item.Text.Sample <> '') then
+          Result := StringReplace(Item.Text.Sample, '\n', '', [rfReplaceAll]) + '\n' + Result;
+        if (Item.Info.Status in [fsConvert, fsUncertain]) then
+        begin
+          if (Item.Encoding in [feCP1250..feCP1251]) then
+            Result := Result + '\n' + Language.Translate('FILE_ENCODING_HINT_CHOOSE')
+          else
+            Result := Result + '\n' + Language.Translate('FILE_ENCODING_HINT_SELECT');
+        end;
+      end;
+  end;
+end;
+
 procedure TScreenFileEncodingList.UpdateRows;
 var
-  I, Index: integer;
-  Item: TEncodingFile;
-  Mark, Encoding, Details: UTF8String;
+  I, Index, SelectedCount: integer;
+  Mark, Caption, Info: UTF8String;
 begin
   for I := 0 to ROW_COUNT - 1 do
   begin
@@ -400,114 +570,110 @@ begin
     if not Button[I].Visible or (Length(Button[I].Text) < 2) then
       System.Continue;
 
-    if BackupMode then
-    begin
-      Button[I].Text[0].Text := StringReplace(Backups[Index].Dir.GetName().ToUTF8(), '_', '   ', []);
-      Button[I].Text[1].Text := Format(Language.Translate('FILE_ENCODING_FILE_COUNT'), [Backups[Index].Count]);
-    end
-    else
-    begin
-      Item := GetFile(Index);
-      Mark := '[  ] ';
-      Encoding := FileEncodingName(Item.Encoding);
-      case Item.Info.Status of
-        fsOK:
-          begin
-            Mark := '';
-            Encoding := 'OK';
-          end;
-        fsUnreadable:
-          begin
-            Mark := '';
-            Encoding := Language.Translate('FILE_ENCODING_ROW_UNREADABLE');
-          end;
-        fsUncertain:
-          Encoding := Encoding + ' ?';
-        else
-          // only a detail is wrong
-          if (Item.Info.WrongTag <> '') then
-            Encoding := '#ENCODING:' + ShortenText(Item.Info.WrongTag, 12)
-          else if (Item.Encoding = feUTF8) then
-            Encoding := 'UTF-8 BOM';
-      end;
-      if Item.Selected then
-        Mark := '[x] ';
-      if (Item.Text.Artist <> '') then
-        Details := Item.Text.Artist + ' - ' + Item.Text.Title
-      else
-        Details := Item.Text.Title;
-      Button[I].Text[0].Text := Mark + ShortenText(Details, MAX_CAPTION_LENGTH);
-      Button[I].Text[1].Text := Encoding;
+    case Mode of
+      lmBackups:
+        begin
+          Mark := '';
+          Caption := Backups[Index].Dir.GetName().ToUTF8();
+          if Backups[Index].Full then
+            Caption := StringReplace(Caption, FULL_BACKUP_SUFFIX, '', []) + '   ' +
+              Language.Translate('FILE_ENCODING_FULL_COPY');
+          Caption := StringReplace(Caption, '_', '   ', []);
+          Info := Format(Language.Translate('FILE_ENCODING_FILE_COUNT'), [Backups[Index].Count]);
+        end;
+      lmRestore: GetRestoreRow(ScreenFileEncoding.Tool.RestoreFiles[Index], Mark, Caption, Info);
+      else       GetFileRow(GetFile(Index), Mark, Caption, Info);
     end;
+    Button[I].Text[0].Text := Mark + Caption;
+    Button[I].Text[1].Text := Info;
   end;
 
-  if BackupMode then
+  if (Mode = lmBackups) then
     Text[TextPosition].Text := Format('%d/%d', [Selected + 1, GetCount])
   else
-    Text[TextPosition].Text := Format(Language.Translate('FILE_ENCODING_POSITION'),
-      [Selected + 1, GetCount, ScreenFileEncoding.Tool.SelectedCount]);
-
-  Details := '';
-  if (GetCount > 0) then
   begin
-    if BackupMode then
-      Details := ShortenPath(Backups[Selected].Dir, MAX_DETAIL_LENGTH) + '\n' +
-        Language.Translate('FILE_ENCODING_HINT_RESTORE')
+    if (Mode = lmRestore) then
+      SelectedCount := ScreenFileEncoding.Tool.RestoreSelectedCount
     else
-    begin
-      Item := GetFile(Selected);
-      Details := ShortenPath(Item.Filename, MAX_DETAIL_LENGTH);
-      if (Item.Text.Sample <> '') then
-        Details := StringReplace(Item.Text.Sample, '\n', '', [rfReplaceAll]) + '\n' + Details;
-      if (Item.Info.Status in [fsConvert, fsUncertain]) then
-        Details := Details + '\n' + Language.Translate('FILE_ENCODING_HINT_CHOOSE');
-    end;
+      SelectedCount := ScreenFileEncoding.Tool.SelectedCount;
+    Text[TextPosition].Text := Format(Language.Translate('FILE_ENCODING_POSITION'),
+      [Selected + 1, GetCount, SelectedCount]);
   end;
-  Text[TextDetails].Text := Details;
+  Text[TextDetails].Text := GetDetails;
 end;
 
 procedure TScreenFileEncodingList.Choose;
 var
   Item: TEncodingFile;
+  RestoreItem: TRestoreFile;
 begin
   if (GetCount = 0) then
     Exit;
 
-  if BackupMode then
-  begin
-    ScreenPopupCheck.ShowPopup(Format(Language.Translate('FILE_ENCODING_ASK_RESTORE'),
-      [Backups[Selected].Count]), OnRestorePopup, nil, false);
-    Exit;
-  end;
+  case Mode of
+    lmBackups:
+      begin
+        FadeTo(@ScreenFileEncoding, SoundLib.Start);
+        ScreenFileEncoding.OpenBackup(Backups[Selected].Dir);
+        Exit;
+      end;
 
-  Item := GetFile(Selected);
-  if not (Item.Info.Status in [fsConvert, fsUncertain]) then
-    Exit;
+    lmRestore:
+      begin
+        RestoreItem := ScreenFileEncoding.Tool.RestoreFiles[Selected];
+        if not RestoreItem.CanRestore then
+          Exit;
+        RestoreItem.Selected := not RestoreItem.Selected;
+      end;
+
+    else
+      begin
+        Item := GetFile(Selected);
+        if not (Item.Info.Status in [fsConvert, fsUncertain]) then
+          Exit;
+        if Item.Selected then
+          Item.Selected := false
+        else if (Item.Info.Status = fsUncertain) then
+          // the user agrees with the guess
+          ScreenFileEncoding.Tool.SetEncoding(ShownFiles[Selected], Item.Encoding)
+        else
+          Item.Selected := true;
+      end;
+  end;
   AudioPlayback.PlaySound(SoundLib.Option);
-  if Item.Selected then
-    Item.Selected := false
-  else if (Item.Info.Status = fsUncertain) then
-    // the user agrees with the guess
-    ScreenFileEncoding.Tool.SetEncoding(ShownFiles[Selected], Item.Encoding)
-  else
-    Item.Selected := true;
   UpdateRows;
 end;
 
 procedure TScreenFileEncodingList.ToggleAll;
 var
   I: integer;
+  Tool: TFileEncodingTool;
+  Select: boolean;
 begin
-  if BackupMode then
-    Exit;
+  Tool := ScreenFileEncoding.Tool;
+  case Mode of
+    lmBackups:
+      Exit;
+
+    lmRestore:
+      begin
+        Select := (Tool.RestoreSelectedCount = 0);
+        for I := 0 to Tool.RestoreCount - 1 do
+          // changes of the user are only replaced if he selects the file itself
+          Tool.RestoreFiles[I].Selected := Select and Tool.RestoreFiles[I].CanRestore and
+            (Tool.RestoreFiles[I].State <> rsChanged);
+      end;
+
+    else
+      if (Tool.SelectedCount > 0) then
+      begin
+        for I := 0 to Tool.FileCount - 1 do
+          Tool.Files[I].Selected := false;
+      end
+      else
+        Tool.SelectDefault;
+  end;
   AudioPlayback.PlaySound(SoundLib.Option);
-  if (ScreenFileEncoding.Tool.SelectedCount > 0) then
-  begin
-    for I := 0 to ScreenFileEncoding.Tool.FileCount - 1 do
-      ScreenFileEncoding.Tool.Files[I].Selected := false;
-  end
-  else
-    ScreenFileEncoding.Tool.SelectDefault;
   UpdateRows;
 end;
 
@@ -516,7 +682,7 @@ var
   Item: TEncodingFile;
   Encoding: integer;
 begin
-  if BackupMode or (GetCount = 0) then
+  if (Mode <> lmConvert) or (GetCount = 0) then
     Exit;
   Item := GetFile(Selected);
   // there is nothing to choose for Unicode files
@@ -534,12 +700,31 @@ begin
 end;
 
 procedure TScreenFileEncodingList.Continue;
+var
+  Count: integer;
 begin
-  if (ScreenFileEncoding.Tool.SelectedCount = 0) then
-    ScreenPopupInfo.ShowPopup(Language.Translate('FILE_ENCODING_NOTHING'))
+  if (Mode = lmRestore) then
+    Count := ScreenFileEncoding.Tool.RestoreSelectedCount
+  else
+    Count := ScreenFileEncoding.Tool.SelectedCount;
+  if (Count = 0) then
+  begin
+    ScreenPopupInfo.ShowPopup(Language.Translate('FILE_ENCODING_NOTHING'));
+    Exit;
+  end;
+
+  if (Mode = lmRestore) then
+  begin
+    Count := ScreenFileEncoding.Tool.RestoreSelectedCount(true);
+    if (Count > 0) then
+      ScreenPopupCheck.ShowPopup(Format(Language.Translate('FILE_ENCODING_RESTORE_CHANGED'), [Count]),
+        OnRestorePopup, nil, false)
+    else
+      Restore;
+  end
   else if (Ini.FileEncodingBackup = 0) then
-    ScreenPopupCheck.ShowPopup(Format(Language.Translate('FILE_ENCODING_ASK_NO_BACKUP'),
-      [ScreenFileEncoding.Tool.SelectedCount]), OnConvertPopup, nil, false)
+    ScreenPopupCheck.ShowPopup(Format(Language.Translate('FILE_ENCODING_ASK_NO_BACKUP'), [Count]),
+      OnConvertPopup, nil, false)
   else
     Convert;
 end;
@@ -550,10 +735,10 @@ begin
   ScreenFileEncoding.StartConvert;
 end;
 
-procedure TScreenFileEncodingList.RestoreSelected;
+procedure TScreenFileEncodingList.Restore;
 begin
   FadeTo(@ScreenFileEncoding, SoundLib.Start);
-  ScreenFileEncoding.StartRestore(Backups[Selected].Dir, false);
+  ScreenFileEncoding.StartRestore;
 end;
 
 procedure TScreenFileEncodingList.Leave;

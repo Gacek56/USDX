@@ -68,6 +68,7 @@ procedure Detect(const Name, Text: UnicodeString; CodePage: integer; Expected: T
 var
   Info: TFileEncodingInfo;
   Data, Converted, Wanted: TBytes;
+  Removed: UTF8String;
   Ok: boolean;
 begin
   Data := Encode(Text, CodePage);
@@ -76,7 +77,7 @@ begin
   if Ok and (Expected = fsConvert) then
   begin
     Wanted := Encode(Text, CP_UTF8);
-    Ok := ConvertSongFile(Data, Info.Encoding, Converted) and Same(Converted, Wanted);
+    Ok := ConvertSongFile(Data, Info.Encoding, [], Converted, Removed) and Same(Converted, Wanted);
   end;
   Check(Ok, string(UTF8Encode(Name)) + ' (' + IntToStr(CodePage) + ') -> ' + FileEncodingName(Info.Encoding) +
     ' status ' + IntToStr(Ord(Info.Status)));
@@ -86,6 +87,7 @@ procedure TestDetection;
 var
   Info: TFileEncodingInfo;
   Data, Converted, BOM, LE: TBytes;
+  Removed: UTF8String;
 begin
   Detect('Polish', Song('Święta', 'Będę śpiewać całą noc'), 1250);
   Detect('Polish', Song('Święta', 'Będę śpiewać całą noc'), 28592);
@@ -117,11 +119,11 @@ begin
   // tag is corrected, line breaks stay
   Data := Encode(Song('Święta', 'Będę', '#ENCODING:CP1250'#13#10), 1250);
   Info := AnalyzeSongFile(Data);
-  Check((Info.Status = fsConvert) and (Info.Encoding = feCP1250) and ConvertSongFile(Data, feCP1250, Converted) and
+  Check((Info.Status = fsConvert) and (Info.Encoding = feCP1250) and ConvertSongFile(Data, feCP1250, [], Converted, Removed) and
     Same(Converted, Encode(Song('Święta', 'Będę', '#ENCODING:UTF8'#13#10), CP_UTF8)), 'tag of a CP1250 file');
   Data := Encode(Song('Święta', 'Będę', '#Encoding: CP1252'#10), CP_UTF8);
   Info := AnalyzeSongFile(Data);
-  Check((Info.Status = fsConvert) and (Info.WrongTag = 'CP1252') and ConvertSongFile(Data, feUTF8, Converted) and
+  Check((Info.Status = fsConvert) and (Info.WrongTag = 'CP1252') and ConvertSongFile(Data, feUTF8, [], Converted, Removed) and
     Same(Converted, Encode(Song('Święta', 'Będę', '#Encoding:UTF8'#10), CP_UTF8)), 'wrong tag of an UTF-8 file');
   Data := Encode(Song('Święta', 'Będę śpiewać całą noc', '#ENCODING:CP1252'#13#10), 1250);
   Info := AnalyzeSongFile(Data);
@@ -132,17 +134,28 @@ begin
   BOM[0] := $EF; BOM[1] := $BB; BOM[2] := $BF;
   Data := Join(BOM, Encode(Song('Święta', 'Będę'), CP_UTF8));
   Info := AnalyzeSongFile(Data);
-  Check((Info.Status = fsConvert) and Info.HasBOM and ConvertSongFile(Data, feUTF8, Converted) and
+  Check((Info.Status = fsConvert) and Info.HasBOM and ConvertSongFile(Data, feUTF8, [], Converted, Removed) and
     Same(Converted, Encode(Song('Święta', 'Będę'), CP_UTF8)), 'UTF-8 with BOM');
   SetLength(LE, 2);
   LE[0] := $FF; LE[1] := $FE;
   Data := Join(LE, TEncoding.Unicode.GetBytes(Song('Święta', 'Będę')));
   Info := AnalyzeSongFile(Data);
-  Check((Info.Status = fsConvert) and (Info.Encoding = feUTF16LE) and ConvertSongFile(Data, feUTF16LE, Converted) and
+  Check((Info.Status = fsConvert) and (Info.Encoding = feUTF16LE) and ConvertSongFile(Data, feUTF16LE, [], Converted, Removed) and
     Same(Converted, Encode(Song('Święta', 'Będę'), CP_UTF8)), 'UTF-16 LE');
 
   // converting twice does not change anything
   Check(AnalyzeSongFile(Converted).Status = fsOK, 'converted file is ok');
+
+  // useless fields
+  Data := Encode('#TITLE:Żaba'#13#10'#ENCODING:CP1250'#13#10'#GENRE:'#13#10'#ALBUM:Płyta'#13#10'#RELATIVE:yes'#13#10 +
+    '#resolution: 4'#13#10'#MP3:a.mp3'#13#10': 0 1 2 #ALBUM:x'#13#10'E'#13#10, 1250);
+  Check(ConvertSongFile(Data, feCP1250, [ufEncoding, ufResolution, ufEmpty], Converted, Removed) and
+    Same(Converted, Encode('#TITLE:Żaba'#13#10'#ALBUM:Płyta'#13#10'#RELATIVE:yes'#13#10'#MP3:a.mp3'#13#10 +
+      ': 0 1 2 #ALBUM:x'#13#10'E'#13#10, CP_UTF8)) and
+    (Removed = '#ENCODING:CP1250' + LineEnding + '#GENRE:' + LineEnding + '#resolution: 4' + LineEnding), 'remove fields');
+  Check(ConvertSongFile(Data, feCP1250, [ufAlbum], Converted, Removed) and
+    Same(Converted, Encode('#TITLE:Żaba'#13#10'#ENCODING:UTF8'#13#10'#GENRE:'#13#10'#RELATIVE:yes'#13#10'#resolution: 4'#13#10 +
+      '#MP3:a.mp3'#13#10': 0 1 2 #ALBUM:x'#13#10'E'#13#10, CP_UTF8)), 'remove only the album');
 
   // no crash with broken data
   SetLength(Data, 0);
@@ -193,9 +206,33 @@ begin
   Rename.MovedScores := '1,2';
 end;
 
+procedure ReadBackup(Tool: TFileEncodingTool; const Dir: IPath);
+begin
+  if not Tool.StartReadBackup(Dir) then
+    Check(false, 'read backup');
+  while Tool.ReadBackupStep do ;
+end;
+
+procedure RunRestore(Tool: TFileEncodingTool);
+begin
+  if not Tool.StartRestore then
+    Check(false, 'start restore');
+  while Tool.RestoreStep do ;
+end;
+
+function FindItem(Tool: TFileEncodingTool; const Filename: IPath): TRestoreFile;
+var
+  I: integer;
+begin
+  Result := nil;
+  for I := 0 to Tool.RestoreCount - 1 do
+    if Tool.RestoreFiles[I].Filename.Equals(Filename) then
+      Result := Tool.RestoreFiles[I];
+end;
+
 procedure TestFiles;
 var
-  Base, Songs, A, B, C, D, Backup: IPath;
+  Base, Songs, A, B, C, D, Backup, FullBackup, Second, Third: IPath;
   Roots: IInterfaceList;
   Tool: TFileEncodingTool;
   DataA, DataB, DataC, Edited: TBytes;
@@ -260,23 +297,79 @@ begin
   // B is edited after the conversion
   Edited := Join(ReadBytes(B), Encode(#13#10, 1250));
   WriteBytes(B, Edited);
-  Check(Tool.StartRestore(Backup, false), 'start restore');
-  while Tool.RestoreStep do ;
-  Check((Tool.Done = 1) and (Tool.Changed = 1) and (Tool.Failed = 0), 'restore');
+  ReadBackup(Tool, Backup);
+  Check((Tool.RestoreCount = 2) and (FindItem(Tool, A).State = rsReady) and FindItem(Tool, A).Selected and
+    (FindItem(Tool, B).State = rsChanged) and not FindItem(Tool, B).Selected, 'list of a backup');
+  Check(FindItem(Tool, A).EncodingChanged and not FindItem(Tool, A).FieldsChanged and
+    (FindItem(Tool, A).OldEncoding = 'CP1250') and (FindItem(Tool, A).Title = 'Święta'), 'changes are shown');
+  RunRestore(Tool);
+  Check((Tool.Done = 1) and (Tool.Skipped = 1) and (Tool.Failed = 0), 'restore');
   Check(Same(ReadBytes(A), DataA), 'original is restored');
   Check(Renames.Text = 'Test/Święta/Test/Œwiêta/1,2|', 'song is renamed back');
   Check(Same(ReadBytes(B), Edited), 'later changes are kept');
-  Check(Tool.StartRestore(Backup, true), 'start forced restore');
-  while Tool.RestoreStep do ;
-  Check((Tool.Done = 1) and (Tool.Skipped = 1) and Same(ReadBytes(B), DataB), 'forced restore');
-  Check(FileSystem.FileFind(Backup.Append(Path('replaced')).Append('*.txt'), 0).HasNext, 'replaced file is kept');
+  ReadBackup(Tool, Backup);
+  Check((FindItem(Tool, A).State = rsOriginal) and not FindItem(Tool, A).CanRestore, 'already restored');
+  FindItem(Tool, B).Selected := true;
+  Check(Tool.RestoreSelectedCount(true) = 1, 'changed file is selected');
+  RunRestore(Tool);
+  Check((Tool.Done = 1) and Same(ReadBytes(B), DataB), 'restore a changed file');
+  Check(not Backup.Append(Path('replaced')).Exists(), 'restore does not make a copy');
+
+  // a full copy, then two conversions
+  FullBackup := Base.Append(BACKUP_DIR).Append(Path('2000-01-01_00-00-00' + FULL_BACKUP_SUFFIX));
+  Check(Tool.StartBackup(Roots, FullBackup), 'start full copy');
+  while Tool.CheckStep do ;
+  Check((Tool.Done = 4) and (Tool.Failed = 0), 'full copy');
+  Check(Same(ReadBytes(A), DataA), 'full copy does not change files');
+  ReadBackup(Tool, FullBackup);
+  Check((Tool.RestoreCount = 4) and (Tool.RestoreSelectedCount = 0) and (FindItem(Tool, A).State = rsOriginal),
+    'nothing to restore after the copy');
+  ToolCheck(Tool, Roots);
+  Second := Base.Append(BACKUP_DIR).Append(Path('2000-01-02_00-00-00'));
+  Tool.StartConvert(Second, PATH_NONE);
+  while Tool.ConvertStep do ;
+  Tool.UselessFields := [ufEncoding];
+  Check(ToolCheck(Tool, Roots) = 1, 'useless field is found');
+  Third := Base.Append(BACKUP_DIR).Append(Path('2000-01-03_00-00-00'));
+  Tool.StartConvert(Third, PATH_NONE);
+  while Tool.ConvertStep do ;
+  Check(Same(ReadBytes(B), Encode(Song('Źródło', 'ścieżka'), CP_UTF8)), 'useless field is removed');
+  Tool.UselessFields := [];
+  ReadBackup(Tool, Third);
+  Check((FindItem(Tool, B).State = rsReady) and FindItem(Tool, B).FieldsChanged and
+    not FindItem(Tool, B).EncodingChanged and (FindItem(Tool, B).Fields = 'ENCODING'), 'change of a field is shown');
+  ReadBackup(Tool, Second);
+  Check((FindItem(Tool, B).State = rsChangedByTool) and FindItem(Tool, B).Selected, 'changed again by the tool');
+  ReadBackup(Tool, FullBackup);
+  Check((FindItem(Tool, B).State = rsChangedByTool) and FindItem(Tool, B).EncodingChanged and
+    FindItem(Tool, B).FieldsChanged and not FindItem(Tool, B).TextChanged, 'full copy: changed by the tool');
+  Edited := Join(ReadBytes(A), Encode(#13#10, 1250));
+  WriteBytes(A, Edited);
+  ReadBackup(Tool, FullBackup);
+  Check((FindItem(Tool, A).State = rsChanged) and FindItem(Tool, A).TextChanged, 'full copy: changed by the user');
+  FindItem(Tool, A).Selected := true;
+  RunRestore(Tool);
+  Check(Same(ReadBytes(A), DataA) and Same(ReadBytes(B), DataB), 'restore of the full copy');
+
+  // file changes while the list is shown
+  ReadBackup(Tool, Backup);
+  ToolCheck(Tool, Roots);
+  Tool.StartConvert(PATH_NONE, Base.Append(Path('x.log')));
+  while Tool.ConvertStep do ;
+  ReadBackup(Tool, Backup);
+  WriteBytes(A, Edited);
+  RunRestore(Tool);
+  Check((Tool.Changed = 1) and Same(ReadBytes(A), Edited), 'changed after the list was read');
 
   // the folder of the song is gone
   A.DeleteFile;
+  ReadBackup(Tool, Backup);
+  Check(FindItem(Tool, A).State = rsMissing, 'deleted file');
   FileSystem.RemoveDir(A.GetPath());
-  Tool.StartRestore(Backup, false);
-  while Tool.RestoreStep do ;
-  Check((Tool.Done = 0) and (Tool.Skipped = 2) and not A.GetPath().Exists(), 'missing folder is skipped');
+  ReadBackup(Tool, Backup);
+  Check((FindItem(Tool, A).State = rsNoFolder) and not FindItem(Tool, A).CanRestore, 'missing folder');
+  RunRestore(Tool);
+  Check(not A.GetPath().Exists(), 'missing folder is skipped');
 
   // backup is not possible: nothing is changed
   ToolCheck(Tool, Roots);
@@ -295,7 +388,7 @@ begin
   // without backup
   Check(Tool.StartConvert(PATH_NONE, Base.Append(Path('only.log'))), 'conversion without backup');
   while Tool.ConvertStep do ;
-  Check((Tool.Done = 2) and Base.Append(Path('only.log')).IsFile(), 'log without backup');
+  Check((Tool.Done = 1) and Base.Append(Path('only.log')).IsFile(), 'log without backup');
   Tool.Free;
   Renames.Free;
   WriteLn('files: ', Base.ToUTF8());

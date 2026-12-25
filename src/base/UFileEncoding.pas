@@ -64,11 +64,26 @@ type
     fsUnreadable  // cannot be read as text
   );
 
+  // Header fields that are not used by the game. It is safe to remove them, in
+  // contrast to other old ones like RELATIVE or MP3.
+  TUselessField = (
+    ufEncoding,    // only if the file is UTF-8, so it is done with the conversion
+    ufResolution,
+    ufEmpty,       // all fields without a value
+    ufAlbum,
+    ufSource,
+    ufYoutube,
+    ufLength,
+    ufFixer
+  );
+  TUselessFields = set of TUselessField;
+
   TFileEncodingInfo = record
     Status:   TFileEncodingStatus;
     Encoding: TFileEncoding;  // recognized or guessed encoding
     HasBOM:   boolean;
     WrongTag: UTF8String;     // value of an #ENCODING tag that is not correct
+    Fields:   UTF8String;     // names of the fields that will be removed
   end;
 
   TSongTextInfo = record
@@ -102,8 +117,47 @@ type
   TEncodingBackup = record
     Dir:   IPath;
     Count: integer; // number of files
+    Full:  boolean; // copy of all songs
   end;
   TEncodingBackupArray = array of TEncodingBackup;
+
+  TRestoreState = (
+    rsReady,         // not changed since the conversion
+    rsChangedByTool, // only changed by this tool, e.g. by another conversion
+    rsChanged,       // changed by the user or another program
+    rsMissing,       // file was deleted, but the folder exists
+    rsOriginal,      // nothing to do
+    rsNoFolder,      // folder of the song does not exist any more
+    rsDamaged        // backup cannot be used
+  );
+
+  // a file of a backup
+  TRestoreFile = class
+    public
+      Filename:    IPath;
+      BackupName:  UTF8String;
+      State:       TRestoreState;
+      Selected:    boolean;
+      Artist:      UTF8String;
+      Title:       UTF8String;
+      // what was changed
+      EncodingChanged: boolean;
+      FieldsChanged:   boolean;
+      TextChanged:     boolean;
+      OldEncoding: UTF8String;
+      Fields:      UTF8String;
+
+      OriginalMD5:  UTF8String;
+      ConvertedMD5: UTF8String; // empty in a full backup
+      CurrentMD5:   UTF8String; // empty if there is no file
+      OldArtist:    UTF8String; // names in the game before the conversion
+      OldTitle:     UTF8String;
+      MovedScores:  UTF8String;
+      function CanRestore: boolean;
+  end;
+
+  // names that are shown by the game at the moment
+  TSongNamesEvent = procedure(const Filename: IPath; out Artist, Title: UTF8String) of object;
 
   TFileEncodingTool = class
     private
@@ -124,9 +178,12 @@ type
       fLogFilename: IPath;
       fLogFile:     TStream;
       fIndexFile:   TStream;
-      fRestoreIni:  TStringList;
-      fRestoreCount: integer;
-      fForce:       boolean;
+      fBackupMode:  boolean;     // copy the files instead of checking them
+      fUselessFields: TUselessFields;
+      fRestoreFiles: TList;
+      fRestoreIndex: TStringList; // index of the backup, only while it is read
+      fHistory:      TStringList; // conversions of all backups, see AddHistory
+      fOnGetNames:   TSongNamesEvent;
       fOnRename:    TSongRenameEvent;
 
       function  GetFile(Index: integer): TEncodingFile;
@@ -136,8 +193,17 @@ type
       procedure WriteLog(const Line: UTF8String);
       procedure CloseFiles;
       procedure ConvertFile(Item: TEncodingFile);
-      procedure RestoreFile(Index: integer);
+      procedure BackupFile(const Filename: IPath; const Data: TBytes);
+      procedure RestoreFile(Item: TRestoreFile);
       function  RestoreValue(Index: integer; const Key: UTF8String): UTF8String;
+      function  GetRestoreFile(Index: integer): TRestoreFile;
+      function  GetRestoreCount: integer;
+      procedure ClearRestoreFiles;
+      procedure ReadRestoreFile(Index: integer);
+      procedure AddHistory(const BackupDir: IPath);
+      function  IsChangedByTool(Item: TRestoreFile): boolean;
+      function  CreateBackup(const BackupDir: IPath; Full: boolean): boolean;
+      procedure GetCurrentNames(const Filename: IPath; const Data: TBytes; out Artist, Title: UTF8String);
     public
       constructor Create;
       destructor Destroy; override;
@@ -152,9 +218,15 @@ type
       function  StartConvert(const BackupDir, LogFilename: IPath): boolean;
       function  ConvertStep: boolean;
 
-      // Files that were changed after the conversion are only replaced if Force
-      // is set. A copy of them is stored in the backup then.
-      function  StartRestore(const BackupDir: IPath; Force: boolean): boolean;
+      // Copies all song files to BackupDir, continue with CheckStep
+      function  StartBackup(const Roots: IInterfaceList; const BackupDir: IPath): boolean;
+
+      // Reads the list of files in a backup, see RestoreFiles
+      function  StartReadBackup(const BackupDir: IPath): boolean;
+      function  ReadBackupStep: boolean;
+
+      // Restores the selected files of the list
+      function  StartRestore: boolean;
       function  RestoreStep: boolean;
 
       procedure Cancel;
@@ -167,6 +239,13 @@ type
 
       property Files[Index: integer]: TEncodingFile read GetFile;
       property FileCount: integer    read GetFileCount;
+      property RestoreFiles[Index: integer]: TRestoreFile read GetRestoreFile;
+      property RestoreCount: integer read GetRestoreCount;
+      function RestoreSelectedCount(OnlyChanged: boolean = false): integer;
+
+      // fields to remove, set it before the check
+      property UselessFields: TUselessFields read fUselessFields write fUselessFields;
+
       property Checked: integer      read fChecked;     // number of song files
       property Unreadable: integer   read fUnreadable;
       property Position: integer     read fIndex;
@@ -179,18 +258,27 @@ type
       // Called after a file with another artist or title was converted or
       // restored. The names are not changed anywhere if it is not assigned.
       property OnRename: TSongRenameEvent read fOnRename write fOnRename;
+      property OnGetNames: TSongNamesEvent read fOnGetNames write fOnGetNames;
   end;
 
 const
   BACKUP_DIR = 'songs_encoding_backup';
+  FULL_BACKUP_SUFFIX = '_full';
+
+  // names of the header fields, ufEmpty has no name
+  USELESS_FIELD_NAMES: array[TUselessField] of UTF8String = (
+    'ENCODING', 'RESOLUTION', '', 'ALBUM', 'SOURCE', 'YOUTUBE', 'LENGTH', 'FIXER'
+  );
 
 function FileEncodingName(Encoding: TFileEncoding): UTF8String;
 
 function AnalyzeSongFile(const Data: TBytes): TFileEncodingInfo;
 // returns false if the data contains characters that are not in Encoding
 function DecodeSongFile(const Data: TBytes; Encoding: TFileEncoding; out Text: UTF8String): boolean;
-// UTF-8 without BOM and with a correct #ENCODING tag, false if it is not possible
-function ConvertSongFile(const Data: TBytes; Encoding: TFileEncoding; out Converted: TBytes): boolean;
+// UTF-8 without BOM, with a correct #ENCODING tag and without useless fields.
+// Returns false if it is not possible. Removed contains the removed lines.
+function ConvertSongFile(const Data: TBytes; Encoding: TFileEncoding; UselessFields: TUselessFields;
+  out Converted: TBytes; out Removed: UTF8String): boolean;
 function GetSongTextInfo(const Text: UTF8String; HeaderOnly: boolean = false): TSongTextInfo;
 
 // name of the directory (without path) for a new backup
@@ -554,6 +642,49 @@ begin
       Next := Position; // the length has changed, read the line again
     end;
     Position := Next;
+  end;
+end;
+
+{*
+ * Removes the header fields. Names contains the names of them, Removed the
+ * complete lines (separated by line breaks).
+ *}
+function RemoveUselessFields(const Text: UTF8String; Fields: TUselessFields; out Names, Removed: UTF8String): UTF8String;
+var
+  Position, Next, ValueStart: integer;
+  Line, Tag, Value: UTF8String;
+  Field: TUselessField;
+  Useless: boolean;
+begin
+  Result := Text;
+  Names := '';
+  Removed := '';
+  if (Fields = []) then
+    Exit;
+  Position := 1;
+  while (Position <= Length(Result)) do
+  begin
+    Line := GetLine(Result, Position, Next);
+    if (Line = '') or (Line[1] <> '#') then
+      Break;
+    Useless := false;
+    if SplitTag(Line, Tag, Value, ValueStart) and (Tag <> '') then
+    begin
+      Useless := (Value = '') and (ufEmpty in Fields);
+      for Field in Fields do
+        if (Field <> ufEmpty) and (Tag = USELESS_FIELD_NAMES[Field]) then
+          Useless := true;
+    end;
+    if Useless then
+    begin
+      Delete(Result, Position, Next - Position);
+      if (Names <> '') then
+        Names := Names + ', ';
+      Names := Names + Tag;
+      Removed := Removed + Line + LineEnding;
+    end
+    else
+      Position := Next;
   end;
 end;
 
@@ -944,6 +1075,7 @@ begin
   Result.Encoding := feUTF8;
   Result.HasBOM   := false;
   Result.WrongTag := '';
+  Result.Fields   := '';
 
   if (Length(Data) < 4) then
     Exit;
@@ -999,13 +1131,18 @@ begin
     DetectSingleByte(Data, Header, Result);
 end;
 
-function ConvertSongFile(const Data: TBytes; Encoding: TFileEncoding; out Converted: TBytes): boolean;
+function ConvertSongFile(const Data: TBytes; Encoding: TFileEncoding; UselessFields: TUselessFields;
+  out Converted: TBytes; out Removed: UTF8String): boolean;
 var
-  Text: UTF8String;
+  Text, Names: UTF8String;
 begin
+  Removed := '';
   Result := DecodeSongFile(Data, Encoding, Text);
   if Result then
+  begin
+    Text := RemoveUselessFields(Text, UselessFields, Names, Removed);
     Converted := TextToBytes(CorrectEncodingTag(Text));
+  end;
 end;
 
 { files }
@@ -1203,6 +1340,7 @@ begin
     if (Index = nil) then
       Continue;
     Backup.Count := CountBackupFiles(Index);
+    Backup.Full := (Index.IndexOf('Type=full') >= 0);
     Index.Free;
     if (Backup.Count = 0) then
       Continue;
@@ -1227,6 +1365,7 @@ begin
   fFiles := TList.Create;
   fDirs := TInterfaceList.Create;
   fSongFiles := TInterfaceList.Create;
+  fRestoreFiles := TList.Create;
   fWorkDir := PATH_NONE;
   fLogFilename := PATH_NONE;
 end;
@@ -1235,6 +1374,8 @@ destructor TFileEncodingTool.Destroy;
 begin
   CloseFiles;
   ClearFiles;
+  ClearRestoreFiles;
+  fRestoreFiles.Free;
   fFiles.Free;
   fDirs.Free;
   fSongFiles.Free;
@@ -1264,7 +1405,9 @@ procedure TFileEncodingTool.CloseFiles;
 begin
   FreeAndNil(fLogFile);
   FreeAndNil(fIndexFile);
-  FreeAndNil(fRestoreIni);
+  FreeAndNil(fRestoreIndex);
+  FreeAndNil(fHistory);
+  fBackupMode := false;
 end;
 
 procedure TFileEncodingTool.Cancel;
@@ -1342,7 +1485,15 @@ begin
   end;
   Result := (fSongFiles.Count > 0) or (fDirs.Count > 0);
   if not Result then
+  begin
     fFiles.Sort(CompareFiles);
+    if fBackupMode then
+    begin
+      WriteLog('');
+      WriteLog(Format('Copied: %d, failed: %d', [fDone, fFailed]));
+      CloseFiles;
+    end;
+  end;
 end;
 
 procedure TFileEncodingTool.CheckFile(const Filename: IPath);
@@ -1350,11 +1501,16 @@ var
   Data: TBytes;
   Info: TFileEncodingInfo;
   Item: TEncodingFile;
-  Text: UTF8String;
+  Text, Removed: UTF8String;
 begin
   if not ReadFile(Filename, Data) then
   begin
     Inc(fUnreadable);
+    if fBackupMode then
+    begin
+      Inc(fFailed);
+      WriteLog('FAILED ' + Filename.ToUTF8() + ': file cannot be read');
+    end;
     Exit;
   end;
 
@@ -1362,6 +1518,11 @@ begin
   if (Info.Status = fsNoSong) then
     Exit;
   Inc(fChecked);
+  if fBackupMode then
+  begin
+    BackupFile(Filename, Data);
+    Exit;
+  end;
   if (Info.Status = fsUnreadable) then
     Inc(fUnreadable);
 
@@ -1373,9 +1534,15 @@ begin
   if (Info.Status <> fsUnreadable) then
   begin
     DecodeSongFile(Data, Item.Encoding, Text);
-    Item.Text := GetSongTextInfo(Text, Info.Status = fsOK);
+    RemoveUselessFields(Text, fUselessFields, Item.Info.Fields, Removed);
+    if (Item.Info.Status = fsOK) and (Item.Info.Fields <> '') then
+    begin
+      Item.Info.Status := fsConvert;
+      Item.Selected := true;
+    end;
+    Item.Text := GetSongTextInfo(Text, Item.Info.Status = fsOK);
   end;
-  if (Info.Status in [fsConvert, fsUncertain]) then
+  if (Item.Info.Status in [fsConvert, fsUncertain]) then
     Item.Checksum := GetChecksum(Data);
   if (Item.Text.Title = '') then
     Item.Text.Title := Filename.GetName().ToUTF8();
@@ -1441,6 +1608,21 @@ end;
 
 { conversion }
 
+// creates the directory, the index and the log
+function TFileEncodingTool.CreateBackup(const BackupDir: IPath; Full: boolean): boolean;
+begin
+  Result := false;
+  if BackupDir.Exists() or not BackupDir.Append('files').CreateDirectory(true) then
+    Exit;
+  fIndexFile := TBinaryFileStream.Create(BackupDir.Append(INDEX_FILENAME), fmCreate);
+  WriteText(fIndexFile, '[Backup]' + LineEnding + 'Version=2' + LineEnding);
+  if Full then
+    WriteText(fIndexFile, 'Type=full' + LineEnding);
+  WriteText(fIndexFile, 'Created=' + FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss', Now) + LineEnding);
+  fLogFilename := BackupDir.Append(LOG_FILENAME);
+  Result := true;
+end;
+
 function TFileEncodingTool.StartConvert(const BackupDir, LogFilename: IPath): boolean;
 begin
   Cancel;
@@ -1455,12 +1637,8 @@ begin
   try
     if BackupDir.IsSet() then
     begin
-      if BackupDir.Exists() or not BackupDir.Append('files').CreateDirectory(true) then
+      if not CreateBackup(BackupDir, false) then
         Exit;
-      fIndexFile := TBinaryFileStream.Create(BackupDir.Append(INDEX_FILENAME), fmCreate);
-      WriteText(fIndexFile, '[Backup]' + LineEnding + 'Version=1' + LineEnding +
-        'Created=' + FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss', Now) + LineEnding);
-      fLogFilename := BackupDir.Append(LOG_FILENAME);
     end
     else
       fLogFilename := LogFilename;
@@ -1472,6 +1650,64 @@ begin
   except
     on Exception do
       CloseFiles;
+  end;
+end;
+
+{ full backup }
+
+function TFileEncodingTool.StartBackup(const Roots: IInterfaceList; const BackupDir: IPath): boolean;
+begin
+  Result := false;
+  StartCheck(Roots);
+  fDone := 0;
+  fFailed := 0;
+  fSkipped := 0;
+  fChanged := 0;
+  fWorkDir := BackupDir;
+  try
+    if not CreateBackup(BackupDir, true) then
+    begin
+      Cancel;
+      Exit;
+    end;
+    fLogFile := TBinaryFileStream.Create(fLogFilename, fmCreate);
+    WriteText(fLogFile, 'UltraStar Deluxe file encoding tool' + LineEnding +
+      'Copy of all song files (only .txt) ' + FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss', Now) +
+      LineEnding + LineEnding);
+    fBackupMode := true;
+    Result := true;
+  except
+    on Exception do
+      Cancel;
+  end;
+end;
+
+procedure TFileEncodingTool.BackupFile(const Filename: IPath; const Data: TBytes);
+var
+  BackupName, Artist, Title: UTF8String;
+begin
+  Artist := '';
+  Title := '';
+  if Assigned(fOnGetNames) then
+    fOnGetNames(Filename, Artist, Title);
+  BackupName := Format('%.5d_', [fChecked]) + Filename.GetName().ToUTF8();
+  try
+    if not WriteNewFile(fWorkDir.Append('files').Append(Path(BackupName)), Data) then
+      raise EStreamError.Create('backup');
+    WriteText(fIndexFile, LineEnding + Format('[File%d]', [fChecked]) + LineEnding +
+      'Original=' + Filename.GetAbsolutePath().ToUTF8() + LineEnding +
+      'Backup=' + BackupName + LineEnding +
+      'OriginalMD5=' + GetChecksum(Data) + LineEnding);
+    if (Title <> '') then
+      WriteText(fIndexFile, 'OldArtist=' + Artist + LineEnding + 'OldTitle=' + Title + LineEnding);
+    Inc(fDone);
+    WriteLog(Filename.ToUTF8());
+  except
+    on Exception do
+    begin
+      Inc(fFailed);
+      WriteLog('FAILED ' + Filename.ToUTF8() + ': copy cannot be written');
+    end;
   end;
 end;
 
@@ -1496,7 +1732,8 @@ end;
 procedure TFileEncodingTool.ConvertFile(Item: TEncodingFile);
 var
   Data, Converted: TBytes;
-  BackupName, Source: UTF8String;
+  BackupName, Source, Removed, Line: UTF8String;
+  Position, Next: integer;
   Rename: TSongRename;
   Renamed: boolean;
 
@@ -1518,7 +1755,7 @@ begin
     WriteLog('SKIPPED ' + Item.Filename.ToUTF8() + ': changed since the check');
     Exit;
   end;
-  if not ConvertSongFile(Data, Item.Encoding, Converted) then
+  if not ConvertSongFile(Data, Item.Encoding, fUselessFields, Converted, Removed) then
   begin
     Fail('text does not match the encoding ' + FileEncodingName(Item.Encoding));
     Exit;
@@ -1550,6 +1787,7 @@ begin
         'Backup=' + BackupName + LineEnding +
         'From=' + Source + LineEnding +
         'To=UTF-8' + LineEnding +
+        'Fields=' + Item.Info.Fields + LineEnding +
         'OriginalMD5=' + Item.Checksum + LineEnding +
         'ConvertedMD5=' + GetChecksum(Converted) + LineEnding);
       if Renamed then
@@ -1576,7 +1814,15 @@ begin
     Item.Info.WrongTag := '';
     Item.Encoding := feUTF8;
     Item.Selected := false;
+    Item.Info.Fields := '';
     WriteLog(Item.Filename.ToUTF8() + ': ' + Source + ' -> UTF-8');
+    Position := 1;
+    while (Position <= Length(Removed)) do
+    begin
+      Line := GetLine(Removed, Position, Next);
+      WriteLog('  removed: ' + Line);
+      Position := Next;
+    end;
     if Renamed then
     begin
       fOnRename(Rename);
@@ -1597,33 +1843,38 @@ end;
 
 { restore }
 
-function TFileEncodingTool.StartRestore(const BackupDir: IPath; Force: boolean): boolean;
+function TRestoreFile.CanRestore: boolean;
 begin
-  Cancel;
-  Result := false;
-  fIndex := 0;
-  fDone := 0;
-  fSkipped := 0;
-  fFailed := 0;
-  fChanged := 0;
-  fForce := Force;
-  fWorkDir := BackupDir;
+  Result := State in [rsReady, rsChangedByTool, rsChanged, rsMissing];
+end;
 
-  fRestoreIni := LoadBackupIndex(BackupDir);
-  if (fRestoreIni = nil) then
-    Exit;
-  fRestoreCount := CountBackupFiles(fRestoreIni);
+function TFileEncodingTool.GetRestoreFile(Index: integer): TRestoreFile;
+begin
+  Result := TRestoreFile(fRestoreFiles[Index]);
+end;
 
-  try
-    fLogFilename := BackupDir.Append('restore_' + TimeStamp + '.txt');
-    fLogFile := TBinaryFileStream.Create(fLogFilename, fmCreate);
-    WriteText(fLogFile, 'UltraStar Deluxe file encoding tool' + LineEnding +
-      'Restore ' + BackupDir.ToUTF8() + LineEnding + LineEnding);
-    Result := true;
-  except
-    on Exception do
-      CloseFiles;
-  end;
+function TFileEncodingTool.GetRestoreCount: integer;
+begin
+  Result := fRestoreFiles.Count;
+end;
+
+function TFileEncodingTool.RestoreSelectedCount(OnlyChanged: boolean): integer;
+var
+  I: integer;
+begin
+  Result := 0;
+  for I := 0 to RestoreCount - 1 do
+    if RestoreFiles[I].Selected and (not OnlyChanged or (RestoreFiles[I].State = rsChanged)) then
+      Inc(Result);
+end;
+
+procedure TFileEncodingTool.ClearRestoreFiles;
+var
+  I: integer;
+begin
+  for I := 0 to fRestoreFiles.Count - 1 do
+    TRestoreFile(fRestoreFiles[I]).Free;
+  fRestoreFiles.Clear;
 end;
 
 // Index is the number of the section in the file
@@ -1632,130 +1883,404 @@ var
   I: integer;
 begin
   Result := '';
-  for I := Index + 1 to fRestoreIni.Count - 1 do
+  for I := Index + 1 to fRestoreIndex.Count - 1 do
   begin
-    if (fRestoreIni[I][1] = '[') then
+    if (fRestoreIndex[I][1] = '[') then
       Exit;
-    if (Copy(fRestoreIni[I], 1, Length(Key) + 1) = Key + '=') then
+    if (Copy(fRestoreIndex[I], 1, Length(Key) + 1) = Key + '=') then
     begin
-      Result := Copy(fRestoreIni[I], Length(Key) + 2, Length(fRestoreIni[I]));
+      Result := Copy(fRestoreIndex[I], Length(Key) + 2, Length(fRestoreIndex[I]));
       Exit;
     end;
+  end;
+end;
+
+{*
+ * Remembers which file was converted to which one. Each line contains
+ * filename, tab, checksum before, tab, checksum after.
+ *}
+procedure TFileEncodingTool.AddHistory(const BackupDir: IPath);
+var
+  Index: TStringList;
+  I: integer;
+  Name, Before: UTF8String;
+begin
+  Index := LoadBackupIndex(BackupDir);
+  if (Index = nil) then
+    Exit;
+  Name := '';
+  Before := '';
+  for I := 0 to Index.Count - 1 do
+  begin
+    if (Copy(Index[I], 1, 9) = 'Original=') then
+    begin
+      Name := Copy(Index[I], 10, Length(Index[I]));
+      Before := '';
+    end
+    else if (Copy(Index[I], 1, 12) = 'OriginalMD5=') then
+      Before := Copy(Index[I], 13, Length(Index[I]))
+    else if (Copy(Index[I], 1, 13) = 'ConvertedMD5=') and (Before <> '') then
+      fHistory.Add(Name + #9 + Before + #9 + Copy(Index[I], 14, Length(Index[I])));
+  end;
+  Index.Free;
+end;
+
+{*
+ * True if the current file can be reached from the file of the backup (in both
+ * directions) only with conversions of this tool. If the user has edited the
+ * file in between, there is a gap.
+ *}
+function TFileEncodingTool.IsChangedByTool(Item: TRestoreFile): boolean;
+var
+  Known, Name, Before, After: UTF8String;
+  I, First: integer;
+  Added: boolean;
+begin
+  Name := Item.Filename.ToUTF8() + #9;
+  Known := Item.OriginalMD5 + #9 + Item.ConvertedMD5 + #9;
+  fHistory.Find(Name, First);
+  repeat
+    Added := false;
+    I := First;
+    while (I < fHistory.Count) and (Copy(fHistory[I], 1, Length(Name)) = Name) do
+    begin
+      Before := Copy(fHistory[I], Length(Name) + 1, 32);
+      After := Copy(fHistory[I], Length(Name) + 34, 32);
+      if (Pos(Before, Known) > 0) and (Pos(After, Known) = 0) then
+      begin
+        Known := Known + After + #9;
+        Added := true;
+      end
+      else if (Pos(After, Known) > 0) and (Pos(Before, Known) = 0) then
+      begin
+        Known := Known + Before + #9;
+        Added := true;
+      end;
+      Inc(I);
+    end;
+  until not Added;
+  Result := (Pos(Item.CurrentMD5, Known) > 0);
+end;
+
+function TFileEncodingTool.StartReadBackup(const BackupDir: IPath): boolean;
+var
+  Backups: TEncodingBackupArray;
+  I: integer;
+begin
+  Cancel;
+  ClearRestoreFiles;
+  fIndex := 0;
+  fDone := 0;
+  fWorkDir := BackupDir;
+  fRestoreIndex := LoadBackupIndex(BackupDir);
+  Result := (fRestoreIndex <> nil);
+  if not Result then
+    Exit;
+
+  fHistory := TStringList.Create;
+  fHistory.CaseSensitive := true;
+  fHistory.UseLocale := false;
+  Backups := FindBackups(BackupDir.GetAbsolutePath().RemovePathDelim().GetParent());
+  for I := 0 to High(Backups) do
+    AddHistory(Backups[I].Dir);
+  fHistory.Sorted := true;
+end;
+
+function CompareRestoreFiles(Item1, Item2: Pointer): integer;
+begin
+  Result := CompareText(TRestoreFile(Item1).Filename.ToUTF8(), TRestoreFile(Item2).Filename.ToUTF8());
+end;
+
+function TFileEncodingTool.ReadBackupStep: boolean;
+begin
+  Result := false;
+  if (fRestoreIndex = nil) then
+    Exit;
+
+  // go to the next [FileX] section
+  while (fIndex < fRestoreIndex.Count) and (Copy(fRestoreIndex[fIndex], 1, 5) <> '[File') do
+    Inc(fIndex);
+  if (fIndex < fRestoreIndex.Count) then
+  begin
+    ReadRestoreFile(fIndex);
+    Inc(fIndex);
+    Inc(fDone);
+    Result := true;
+  end
+  else
+  begin
+    fRestoreFiles.Sort(CompareRestoreFiles);
+    CloseFiles;
+  end;
+end;
+
+// splits the text in the header and the rest
+procedure SplitSong(const Text: UTF8String; out Header, Body: UTF8String);
+var
+  Position, Next: integer;
+  Line: UTF8String;
+begin
+  Position := 1;
+  while (Position <= Length(Text)) do
+  begin
+    Line := GetLine(Text, Position, Next);
+    if (Line = '') or (Line[1] <> '#') then
+      Break;
+    Position := Next;
+  end;
+  Header := Copy(Text, 1, Position - 1);
+  Body := Copy(Text, Position, Length(Text));
+end;
+
+procedure TFileEncodingTool.ReadRestoreFile(Index: integer);
+var
+  Item: TRestoreFile;
+  BackupData, Data: TBytes;
+  OldInfo, NewInfo: TFileEncodingInfo;
+  OldText, NewText, OldHeader, OldBody, NewHeader, NewBody: UTF8String;
+  Names: TSongTextInfo;
+  HasFile: boolean;
+begin
+  Item := TRestoreFile.Create;
+  fRestoreFiles.Add(Item);
+  Item.Filename     := Path(RestoreValue(Index, 'Original'));
+  Item.BackupName   := RestoreValue(Index, 'Backup');
+  Item.OriginalMD5  := RestoreValue(Index, 'OriginalMD5');
+  Item.ConvertedMD5 := RestoreValue(Index, 'ConvertedMD5');
+  Item.OldEncoding  := RestoreValue(Index, 'From');
+  Item.Fields       := RestoreValue(Index, 'Fields');
+  Item.OldArtist    := RestoreValue(Index, 'OldArtist');
+  Item.OldTitle     := RestoreValue(Index, 'OldTitle');
+  Item.MovedScores  := RestoreValue(Index, 'MovedScores');
+  Item.Title        := Item.Filename.GetName().ToUTF8();
+
+  if Item.Filename.IsUnset() or not Item.Filename.IsAbsolute() or (Item.BackupName = '') or
+     not ReadFile(fWorkDir.Append('files').Append(Path(Item.BackupName).GetName()), BackupData) or
+     (GetChecksum(BackupData) <> Item.OriginalMD5) then
+  begin
+    Item.State := rsDamaged;
+    Exit;
+  end;
+
+  OldInfo := AnalyzeSongFile(BackupData);
+  if not DecodeSongFile(BackupData, OldInfo.Encoding, OldText) then
+    OldText := '';
+  NewText := '';
+  HasFile := Item.Filename.IsFile() and ReadFile(Item.Filename, Data);
+  if HasFile then
+  begin
+    Item.CurrentMD5 := GetChecksum(Data);
+    NewInfo := AnalyzeSongFile(Data);
+    if not DecodeSongFile(Data, NewInfo.Encoding, NewText) then
+      NewText := '';
+  end;
+
+  // the current file has the correct characters
+  Names := GetSongTextInfo(NewText, true);
+  if (Names.Title = '') then
+    Names := GetSongTextInfo(OldText, true);
+  if (Names.Title <> '') then
+  begin
+    Item.Artist := Names.Artist;
+    Item.Title := Names.Title;
+  end;
+
+  // what was changed?
+  if (Item.ConvertedMD5 <> '') then
+  begin
+    // the correction of a wrong tag is a change of a field
+    if (Pos('UTF-8 with wrong tag', Item.OldEncoding) = 1) then
+    begin
+      Item.FieldsChanged := true;
+      if (Item.Fields = '') then
+        Item.Fields := 'ENCODING';
+      Item.OldEncoding := '';
+    end;
+    Item.EncodingChanged := (Item.OldEncoding <> '') and (Item.OldEncoding <> 'UTF-8');
+    Item.FieldsChanged := Item.FieldsChanged or (Item.Fields <> '');
+  end
+  else
+  begin
+    // a full backup is made without a change, so compare the files
+    Item.OldEncoding := FileEncodingName(OldInfo.Encoding);
+    if (OldInfo.Encoding = feUTF8) and OldInfo.HasBOM then
+      Item.OldEncoding := Item.OldEncoding + ' with BOM';
+    if HasFile and (Item.CurrentMD5 <> Item.OriginalMD5) then
+    begin
+      Item.EncodingChanged := (OldInfo.Encoding <> NewInfo.Encoding) or (OldInfo.HasBOM <> NewInfo.HasBOM);
+      SplitSong(OldText, OldHeader, OldBody);
+      SplitSong(NewText, NewHeader, NewBody);
+      Item.FieldsChanged := (OldHeader <> NewHeader);
+      Item.TextChanged := (OldBody <> NewBody);
+    end;
+  end;
+
+  if not Item.Filename.GetPath().IsDirectory() then
+    Item.State := rsNoFolder
+  else if not Item.Filename.Exists() then
+    Item.State := rsMissing
+  else if not HasFile then
+    Item.State := rsDamaged
+  else if (Item.CurrentMD5 = Item.OriginalMD5) then
+    Item.State := rsOriginal
+  else if (Item.CurrentMD5 = Item.ConvertedMD5) then
+    Item.State := rsReady
+  else if IsChangedByTool(Item) then
+    Item.State := rsChangedByTool
+  else
+    Item.State := rsChanged;
+
+  // do not replace changes of the user without asking
+  Item.Selected := Item.CanRestore and (Item.State <> rsChanged);
+end;
+
+function TFileEncodingTool.StartRestore: boolean;
+begin
+  Cancel;
+  Result := false;
+  fIndex := 0;
+  fDone := 0;
+  fSkipped := 0;
+  fFailed := 0;
+  fChanged := 0;
+
+  try
+    fLogFilename := fWorkDir.Append('restore_' + TimeStamp + '.txt');
+    fLogFile := TBinaryFileStream.Create(fLogFilename, fmCreate);
+    WriteText(fLogFile, 'UltraStar Deluxe file encoding tool' + LineEnding +
+      'Restore ' + fWorkDir.ToUTF8() + LineEnding + LineEnding);
+    Result := true;
+  except
+    on Exception do
+      CloseFiles;
   end;
 end;
 
 function TFileEncodingTool.RestoreStep: boolean;
 begin
-  Result := false;
-  if (fRestoreIni = nil) then
-    Exit;
-
-  // go to the next [FileX] section
-  while (fIndex < fRestoreIni.Count) and (Copy(fRestoreIni[fIndex], 1, 5) <> '[File') do
-    Inc(fIndex);
-  if (fIndex < fRestoreIni.Count) then
+  if (fIndex < RestoreCount) then
   begin
-    RestoreFile(fIndex);
+    if RestoreFiles[fIndex].Selected then
+      RestoreFile(RestoreFiles[fIndex])
+    else
+      Inc(fSkipped);
     Inc(fIndex);
-    Result := true;
-  end
-  else
+  end;
+
+  Result := (fIndex < RestoreCount);
+  if not Result and (fLogFile <> nil) then
   begin
     WriteLog('');
-    WriteLog(Format('Restored: %d, skipped: %d, changed after the conversion: %d, failed: %d',
-      [fDone, fSkipped, fChanged, fFailed]));
+    WriteLog(Format('Restored: %d, not selected: %d, failed: %d', [fDone, fSkipped, fFailed + fChanged]));
     CloseFiles;
   end;
 end;
 
-procedure TFileEncodingTool.RestoreFile(Index: integer);
+// The song list of the game may be older than the file, so it is only used if
+// the names in the file are not shown correctly.
+procedure TFileEncodingTool.GetCurrentNames(const Filename: IPath; const Data: TBytes; out Artist, Title: UTF8String);
 var
-  Original: IPath;
-  BackupName, Current: UTF8String;
-  BackupData, Data: TBytes;
-  Rename: TSongRename;
-
-  procedure Skip(const Reason: UTF8String);
+  Info: TFileEncodingInfo;
+  Text: UTF8String;
+  Names: TSongTextInfo;
+begin
+  Artist := '';
+  Title := '';
+  Info := AnalyzeSongFile(Data);
+  if (Info.Encoding = feUTF8) and (Info.WrongTag = '') and DecodeSongFile(Data, feUTF8, Text) then
   begin
-    Inc(fSkipped);
-    WriteLog('SKIPPED ' + Original.ToUTF8() + ': ' + Reason);
-  end;
+    Names := GetSongTextInfo(Text, true);
+    Artist := Names.Artist;
+    Title := Names.Title;
+  end
+  else if Assigned(fOnGetNames) then
+    fOnGetNames(Filename, Artist, Title);
+end;
+
+procedure TFileEncodingTool.RestoreFile(Item: TRestoreFile);
+var
+  BackupData, Data: TBytes;
+  Current: UTF8String;
+  Rename: TSongRename;
 
   procedure Fail(const Reason: UTF8String);
   begin
     Inc(fFailed);
-    WriteLog('FAILED ' + Original.ToUTF8() + ': ' + Reason);
+    WriteLog('FAILED ' + Item.Filename.ToUTF8() + ': ' + Reason);
   end;
 
 begin
-  Original := Path(RestoreValue(Index, 'Original'));
-  BackupName := RestoreValue(Index, 'Backup');
-
-  if Original.IsUnset() or not Original.IsAbsolute() or (BackupName = '') or
-     not ReadFile(fWorkDir.Append('files').Append(Path(BackupName).GetName()), BackupData) or
-     (GetChecksum(BackupData) <> RestoreValue(Index, 'OriginalMD5')) then
+  if not ReadFile(fWorkDir.Append('files').Append(Path(Item.BackupName).GetName()), BackupData) or
+     (GetChecksum(BackupData) <> Item.OriginalMD5) then
   begin
     Fail('backup is missing or damaged');
     Exit;
   end;
-
-  if not Original.GetPath().IsDirectory() then
+  if not Item.Filename.GetPath().IsDirectory() then
   begin
-    Skip('folder does not exist any more');
+    Fail('folder does not exist any more');
     Exit;
   end;
 
-  if Original.IsFile() then
+  // the user has decided on the basis of the list
+  Current := '';
+  Rename.OldArtist := '';
+  Rename.OldTitle := '';
+  if Item.Filename.IsFile() then
   begin
-    if not ReadFile(Original, Data) then
+    if not ReadFile(Item.Filename, Data) then
     begin
       Fail('file cannot be read');
       Exit;
     end;
     Current := GetChecksum(Data);
-    if (Current = RestoreValue(Index, 'OriginalMD5')) then
-    begin
-      Skip('already the original file');
-      Exit;
-    end;
-    if (Current <> RestoreValue(Index, 'ConvertedMD5')) then
-    begin
-      if not fForce then
-      begin
-        Inc(fChanged);
-        WriteLog('SKIPPED ' + Original.ToUTF8() + ': changed after the conversion');
-        Exit;
-      end;
-      // keep the changes of the user
-      if not fWorkDir.Append('replaced').CreateDirectory(true) or
-         not WriteNewFile(fWorkDir.Append('replaced').Append(Path(TimeStamp + '_' + BackupName)), Data) then
-      begin
-        Fail('changed file cannot be saved, it is not replaced');
-        Exit;
-      end;
-    end;
+    GetCurrentNames(Item.Filename, Data, Rename.OldArtist, Rename.OldTitle);
+  end;
+  if (Current <> Item.CurrentMD5) then
+  begin
+    Inc(fChanged);
+    WriteLog('SKIPPED ' + Item.Filename.ToUTF8() + ': changed since the list was shown');
+    Exit;
   end;
 
-  if ReplaceFile(Original, BackupData) then
+  if not ReplaceFile(Item.Filename, BackupData) then
   begin
-    Inc(fDone);
-    WriteLog(Original.ToUTF8() + ': UTF-8 -> ' + RestoreValue(Index, 'From'));
-
-    // the other way round
-    Rename.OldArtist := RestoreValue(Index, 'NewArtist');
-    Rename.OldTitle := RestoreValue(Index, 'NewTitle');
-    Rename.NewArtist := RestoreValue(Index, 'OldArtist');
-    Rename.NewTitle := RestoreValue(Index, 'OldTitle');
-    Rename.MovedScores := RestoreValue(Index, 'MovedScores');
-    if Assigned(fOnRename) and (Rename.NewTitle <> '') then
-    begin
-      fOnRename(Rename);
-      WriteLog('  scores and playlists: ' + Rename.OldArtist + ' - ' + Rename.OldTitle + ' -> ' +
-        Rename.NewArtist + ' - ' + Rename.NewTitle);
-    end;
-  end
-  else
     Fail('file cannot be written');
+    Exit;
+  end;
+
+  Inc(fDone);
+  Item.State := rsOriginal;
+  Item.Selected := false;
+  Current := '';
+  if Item.EncodingChanged then
+    Current := 'encoding (' + Item.OldEncoding + ')';
+  if Item.FieldsChanged then
+  begin
+    if (Current <> '') then
+      Current := Current + ', ';
+    Current := Current + 'fields';
+    if (Item.Fields <> '') then
+      Current := Current + ' (' + Item.Fields + ')';
+  end;
+  if Item.TextChanged then
+  begin
+    if (Current <> '') then
+      Current := Current + ', ';
+    Current := Current + 'text';
+  end;
+  WriteLog(Item.Filename.ToUTF8() + ': restored ' + Current);
+
+  Rename.NewArtist := Item.OldArtist;
+  Rename.NewTitle := Item.OldTitle;
+  Rename.MovedScores := Item.MovedScores;
+  if Assigned(fOnRename) and (Rename.NewTitle <> '') and (Rename.OldTitle <> '') and
+     ((Rename.OldArtist <> Rename.NewArtist) or (Rename.OldTitle <> Rename.NewTitle)) then
+  begin
+    fOnRename(Rename);
+    WriteLog('  scores and playlists: ' + Rename.OldArtist + ' - ' + Rename.OldTitle + ' -> ' +
+      Rename.NewArtist + ' - ' + Rename.NewTitle);
+  end;
 end;
 
 end.

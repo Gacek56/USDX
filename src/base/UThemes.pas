@@ -608,12 +608,21 @@ type
     SelectAtStart: TThemeSelectSlide;
     ButtonCheck:   TThemeButton;
     ButtonRestore: TThemeButton;
+    ButtonCopy:    TThemeButton;
+    ButtonFields:  TThemeButton;
     ButtonExit:    TThemeButton;
+  end;
+
+  TThemeFileEncodingFields = class(TThemeBasic)
+    SelectField: TThemeSelectSlide; // first field
+    ButtonAll:   TThemeButton;
+    ButtonExit:  TThemeButton;
   end;
 
   TThemeFileEncodingList = class(TThemeBasic)
     SelectFilter:   TThemeSelectSlide;
     ButtonRow:      TThemeButton; // first row of the list
+    ButtonAll:      TThemeButton;
     ButtonContinue: TThemeButton;
     ButtonCancel:   TThemeButton;
     TextTitle:    TThemeText;
@@ -1181,6 +1190,7 @@ type
     SongFolder:       TThemeSongFolder;
     FileEncoding:     TThemeFileEncoding;
     FileEncodingList: TThemeFileEncodingList;
+    FileEncodingFields: TThemeFileEncodingFields;
     Score:            TThemeScore;
     HighScores:       TThemeHighScores;
     Options:          TThemeOptions;
@@ -1367,6 +1377,7 @@ begin
   SongFolder := TThemeSongFolder.Create;
   FileEncoding := TThemeFileEncoding.Create;
   FileEncodingList := TThemeFileEncodingList.Create;
+  FileEncodingFields := TThemeFileEncodingFields.Create;
 
   //LoadTheme(FileName, Color);
   LoadList;
@@ -1717,11 +1728,19 @@ begin
       ThemeLoadSelectSlide(FileEncoding.SelectAtStart, 'FileEncodingSelectAtStart');
       ThemeLoadButton(FileEncoding.ButtonCheck, 'FileEncodingButtonCheck');
       ThemeLoadButton(FileEncoding.ButtonRestore, 'FileEncodingButtonRestore');
+      ThemeLoadButton(FileEncoding.ButtonCopy, 'FileEncodingButtonCopy');
+      ThemeLoadButton(FileEncoding.ButtonFields, 'FileEncodingButtonFields');
       ThemeLoadButton(FileEncoding.ButtonExit, 'FileEncodingButtonExit');
+
+      ThemeLoadBasic(FileEncodingFields, 'FileEncodingFields');
+      ThemeLoadSelectSlide(FileEncodingFields.SelectField, 'FileEncodingFieldsSelectField');
+      ThemeLoadButton(FileEncodingFields.ButtonAll, 'FileEncodingFieldsButtonAll');
+      ThemeLoadButton(FileEncodingFields.ButtonExit, 'FileEncodingFieldsButtonExit');
 
       ThemeLoadBasic(FileEncodingList, 'FileEncodingList');
       ThemeLoadSelectSlide(FileEncodingList.SelectFilter, 'FileEncodingListSelectFilter');
       ThemeLoadButton(FileEncodingList.ButtonRow, 'FileEncodingListButtonRow');
+      ThemeLoadButton(FileEncodingList.ButtonAll, 'FileEncodingListButtonAll');
       ThemeLoadButton(FileEncodingList.ButtonContinue, 'FileEncodingListButtonContinue');
       ThemeLoadButton(FileEncodingList.ButtonCancel, 'FileEncodingListButtonCancel');
       ThemeLoadText(FileEncodingList.TextTitle, 'FileEncodingListTextTitle');
@@ -4042,10 +4061,12 @@ begin
   freeandnil(SongFolder);
   freeandnil(FileEncoding);
   freeandnil(FileEncodingList);
+  freeandnil(FileEncodingFields);
   JukeboxPlaylist := TThemeJukeboxPlaylist.Create;
   SongFolder := TThemeSongFolder.Create;
   FileEncoding := TThemeFileEncoding.Create;
   FileEncodingList := TThemeFileEncodingList.Create;
+  FileEncodingFields := TThemeFileEncodingFields.Create;
 
   freeandnil(AboutMain);
   AboutMain := TThemeAboutMain.Create;

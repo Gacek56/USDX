@@ -58,6 +58,7 @@
 082  UScreenSongFolder
 083  UScreenFileEncoding
 084  UScreenFileEncodingList
+085  UScreenFileEncodingFields
 
 ---  UScreenPopup
 

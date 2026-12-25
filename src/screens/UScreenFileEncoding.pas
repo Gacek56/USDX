@@ -32,6 +32,7 @@ interface
 {$I switches.inc}
 
 uses
+  Classes,
   sdl2,
   SysUtils,
   UFileEncoding,
@@ -41,7 +42,7 @@ uses
   UThemes;
 
 type
-  TFileEncodingTask = (etNone, etCheck, etConvert, etRestore);
+  TFileEncodingTask = (etNone, etCheck, etConvert, etBackup, etReadBackup, etRestore);
 
   { Tool that converts the song files to UTF-8, see UFileEncoding. }
   TScreenFileEncoding = class(TMenu)
@@ -52,7 +53,7 @@ type
 
       Task:         TFileEncodingTask;
       SongsChanged: boolean; // songs have to be loaded again
-      BackupDir:    IPath;   // backup to restore
+      SongNames:    TStringList; // files and TSong objects, see ReadSongNames
 
       procedure SetStatus(const Status: UTF8String);
       procedure UpdateBackupText;
@@ -63,7 +64,10 @@ type
       procedure FinishTask;
       procedure CancelTask;
       procedure ShowBackups;
-      procedure ReadOldNames;
+      procedure StartCheck;
+      procedure UpdateFieldsButton;
+      procedure ReadSongNames;
+      procedure GetSongNames(const Filename: IPath; out Artist, Title: UTF8String);
       function  CopyScores(const Dir: IPath): boolean;
       procedure RenameSong(var Rename: TSongRename);
       procedure Leave;
@@ -79,8 +83,10 @@ type
       // directory that contains the backups, PATH_NONE if there is no suitable one
       function  GetBackupBase: IPath;
       procedure StartConvert;
-      procedure StartRestore(const Dir: IPath; Force: boolean);
-      procedure RestoreAgain;
+      procedure StartBackup;
+      // reads the list of files, it is shown afterwards
+      procedure OpenBackup(const Dir: IPath);
+      procedure StartRestore;
 
       // Checks the files in the background if this is enabled in the options.
       // Called by the main menu in each frame.
@@ -98,7 +104,6 @@ function ShortenPath(const APath: IPath; MaxLength: integer): UTF8String;
 implementation
 
 uses
-  Classes,
   UDataBase,
   UDisplay,
   UGraphic,
@@ -109,6 +114,7 @@ uses
   UPathUtils,
   UPlatform,
   UPlaylist,
+  UScreenFileEncodingFields,
   UScreenFileEncodingList,
   USong,
   USongs,
@@ -116,7 +122,7 @@ uses
 
 type
   // order of the widgets in Create
-  TInteractionID = (iBackup, iScores, iAtStart, iCheck, iRestore, iExit);
+  TInteractionID = (iBackup, iScores, iAtStart, iCheck, iRestore, iCopy, iFields, iExit);
 
   TStartupCheck = (scWaiting, scRunning, scDone);
 
@@ -164,10 +170,10 @@ begin
   end;
 end;
 
-procedure OnRestoreAgainPopup(Value: boolean; Data: Pointer);
+procedure OnBackupPopup(Value: boolean; Data: Pointer);
 begin
   if Value then
-    ScreenFileEncoding.RestoreAgain;
+    ScreenFileEncoding.StartBackup;
 end;
 
 constructor TScreenFileEncoding.Create;
@@ -177,7 +183,8 @@ begin
   Tool := TFileEncodingTool.Create;
   Task := etNone;
   SongsChanged := false;
-  BackupDir := PATH_NONE;
+  SongNames := TStringList.Create;
+  Tool.OnGetNames := GetSongNames;
   if (StartupCheck = scRunning) then
     StartupCheck := scWaiting;
 
@@ -195,6 +202,8 @@ begin
     [Language.Translate('OPTION_VALUE_OFF'), Language.Translate('OPTION_VALUE_ON')]);
   AddButton(Theme.FileEncoding.ButtonCheck);
   AddButton(Theme.FileEncoding.ButtonRestore);
+  AddButton(Theme.FileEncoding.ButtonCopy);
+  AddButton(Theme.FileEncoding.ButtonFields);
   AddButton(Theme.FileEncoding.ButtonExit);
 
   Interaction := Ord(iCheck);
@@ -203,6 +212,7 @@ end;
 destructor TScreenFileEncoding.Destroy;
 begin
   Tool.Free;
+  SongNames.Free;
   inherited;
 end;
 
@@ -237,10 +247,18 @@ begin
           iCheck:
             begin
               AudioPlayback.PlaySound(SoundLib.Start);
-              Tool.StartCheck(SongPaths);
+              StartCheck;
               Task := etCheck;
             end;
           iRestore: ShowBackups;
+          iCopy:
+            begin
+              if GetBackupBase.IsUnset() then
+                ScreenPopupError.ShowPopup(Language.Translate('FILE_ENCODING_BACKUP_ERROR'))
+              else
+                ScreenPopupCheck.ShowPopup('FILE_ENCODING_ASK_COPY', OnBackupPopup, nil, true);
+            end;
+          iFields: FadeTo(@ScreenFileEncodingFields, SoundLib.Start);
           iExit:    Leave;
         end;
       end;
@@ -297,8 +315,34 @@ begin
   Text[TextFolders].Text := Folders;
 
   UpdateBackupText;
+  UpdateFieldsButton;
   if (Task = etNone) then
     SetStatus(Language.Translate('FILE_ENCODING_START'));
+end;
+
+procedure TScreenFileEncoding.StartCheck;
+var
+  I: integer;
+  Fields: TUselessFields;
+begin
+  Fields := [];
+  for I := 0 to High(Ini.FileEncodingFields) do
+    if (Ini.FileEncodingFields[I] = 1) then
+      Include(Fields, TUselessField(I));
+  Tool.UselessFields := Fields;
+  Tool.StartCheck(SongPaths);
+end;
+
+procedure TScreenFileEncoding.UpdateFieldsButton;
+var
+  I, Count: integer;
+begin
+  Count := 0;
+  for I := 0 to High(Ini.FileEncodingFields) do
+    Inc(Count, Ini.FileEncodingFields[I]);
+  if (Length(Button[Ord(iFields) - Ord(iCheck)].Text) > 0) then
+    Button[Ord(iFields) - Ord(iCheck)].Text[0].Text :=
+      Format(Language.Translate('FILE_ENCODING_FIELDS'), [Count]);
 end;
 
 function TScreenFileEncoding.GetBackupBase: IPath;
@@ -363,9 +407,10 @@ begin
   StartTime := SDL_GetTicks();
   repeat
     case Task of
-      etConvert: Result := Tool.ConvertStep;
-      etRestore: Result := Tool.RestoreStep;
-      else       Result := Tool.CheckStep;
+      etConvert:    Result := Tool.ConvertStep;
+      etReadBackup: Result := Tool.ReadBackupStep;
+      etRestore:    Result := Tool.RestoreStep;
+      else          Result := Tool.CheckStep; // also used by the full backup
     end;
   until not Result or (SDL_GetTicks() - StartTime >= MaxTime);
 end;
@@ -381,6 +426,10 @@ begin
         SetStatus(Format(Language.Translate('FILE_ENCODING_CHECKING'), [Tool.Checked]));
       etConvert:
         SetStatus(Format(Language.Translate('FILE_ENCODING_CONVERTING'), [Tool.Done]));
+      etBackup:
+        SetStatus(Format(Language.Translate('FILE_ENCODING_COPYING'), [Tool.Done]));
+      etReadBackup:
+        SetStatus(Format(Language.Translate('FILE_ENCODING_READING'), [Tool.Done]));
       else
         SetStatus(Format(Language.Translate('FILE_ENCODING_RESTORING'), [Tool.Done]));
     end;
@@ -392,7 +441,7 @@ var
 begin
   Finished := Task;
   Task := etNone;
-  if (Finished <> etCheck) and (Tool.Done > 0) then
+  if (Finished in [etConvert, etRestore]) and (Tool.Done > 0) then
     SongsChanged := true;
 
   case Finished of
@@ -414,13 +463,25 @@ begin
     etRestore:
       begin
         SetStatus(Format(Language.Translate('FILE_ENCODING_RESTORED'),
-          [Tool.Done, Tool.Skipped, Tool.Changed, Tool.Failed]) +
+          [Tool.Done, Tool.Skipped, Tool.Failed + Tool.Changed]) +
           '\n' + ShortenPath(Tool.LogFilename, MAX_PATH_LENGTH));
-        if (Tool.Changed > 0) then
-          ScreenPopupCheck.ShowPopup(Format(Language.Translate('FILE_ENCODING_RESTORE_CHANGED'), [Tool.Changed]),
-            OnRestoreAgainPopup, nil, false)
-        else if (Tool.Failed > 0) then
+        if (Tool.Changed + Tool.Failed > 0) then
           ScreenPopupError.ShowPopup(Language.Translate('FILE_ENCODING_SEE_LOG'));
+      end;
+
+    etBackup:
+      begin
+        SetStatus(Format(Language.Translate('FILE_ENCODING_COPIED'), [Tool.Done, Tool.Failed]) +
+          '\n' + ShortenPath(Tool.LogFilename, MAX_PATH_LENGTH));
+        if (Tool.Failed > 0) then
+          ScreenPopupError.ShowPopup(Language.Translate('FILE_ENCODING_SEE_LOG'));
+      end;
+
+    etReadBackup:
+      begin
+        SetStatus('');
+        ScreenFileEncodingList.ShowRestoreFiles;
+        FadeTo(@ScreenFileEncodingList);
       end;
   end;
 end;
@@ -429,7 +490,7 @@ procedure TScreenFileEncoding.CancelTask;
 begin
   Tool.Cancel;
   AudioPlayback.PlaySound(SoundLib.Back);
-  if (Task <> etCheck) and (Tool.Done > 0) then
+  if (Task in [etConvert, etRestore]) and (Tool.Done > 0) then
     SongsChanged := true;
   Task := etNone;
   SetStatus(Language.Translate('FILE_ENCODING_CANCELLED'));
@@ -439,33 +500,32 @@ end;
  * The scores and playlists contain the names as they are shown by the game at
  * the moment, so take them from the loaded songs.
  *}
-procedure TScreenFileEncoding.ReadOldNames;
+procedure TScreenFileEncoding.ReadSongNames;
 var
-  I, Index: integer;
-  Names: TStringList;
+  I: integer;
   Song: TSong;
 begin
-  Names := TStringList.Create;
-  try
-    Names.CaseSensitive := true;
-    for I := 0 to Songs.SongList.Count - 1 do
-    begin
-      Song := TSong(Songs.SongList[I]);
-      Names.AddObject(Song.Path.Append(Song.FileName).ToUTF8(), Song);
-    end;
-    Names.Sorted := true;
+  SongNames.Sorted := false;
+  SongNames.Clear;
+  SongNames.CaseSensitive := true;
+  for I := 0 to Songs.SongList.Count - 1 do
+  begin
+    Song := TSong(Songs.SongList[I]);
+    SongNames.AddObject(Song.Path.Append(Song.FileName).ToUTF8(), Song);
+  end;
+  SongNames.Sorted := true;
+end;
 
-    for I := 0 to Tool.FileCount - 1 do
-    begin
-      if Tool.Files[I].Selected and Names.Find(Tool.Files[I].Filename.ToUTF8(), Index) then
-      begin
-        Song := TSong(Names.Objects[Index]);
-        Tool.Files[I].OldArtist := Song.Artist;
-        Tool.Files[I].OldTitle := Song.Title;
-      end;
-    end;
-  finally
-    Names.Free;
+procedure TScreenFileEncoding.GetSongNames(const Filename: IPath; out Artist, Title: UTF8String);
+var
+  Index: integer;
+begin
+  Artist := '';
+  Title := '';
+  if SongNames.Find(Filename.ToUTF8(), Index) then
+  begin
+    Artist := TSong(SongNames.Objects[Index]).Artist;
+    Title := TSong(SongNames.Objects[Index]).Title;
   end;
 end;
 
@@ -504,6 +564,7 @@ procedure TScreenFileEncoding.StartConvert;
 var
   Dir, LogFile: IPath;
   Name: UTF8String;
+  I: integer;
 begin
   Name := NewBackupName;
   if (Ini.FileEncodingBackup = 1) then
@@ -526,7 +587,10 @@ begin
   Tool.OnRename := nil;
   if (Ini.FileEncodingScores = 1) then
   begin
-    ReadOldNames;
+    ReadSongNames;
+    for I := 0 to Tool.FileCount - 1 do
+      if Tool.Files[I].Selected then
+        GetSongNames(Tool.Files[I].Filename, Tool.Files[I].OldArtist, Tool.Files[I].OldTitle);
     Tool.OnRename := RenameSong;
   end;
 
@@ -549,21 +613,32 @@ begin
     ScreenPopupInfo.ShowPopup(Language.Translate('FILE_ENCODING_NO_BACKUPS'));
 end;
 
-procedure TScreenFileEncoding.StartRestore(const Dir: IPath; Force: boolean);
+procedure TScreenFileEncoding.StartBackup;
 begin
-  BackupDir := Dir;
-  // everything that is part of the backup is restored
-  Tool.OnRename := RenameSong;
-  if Tool.StartRestore(Dir, Force) then
-    Task := etRestore
+  ReadSongNames;
+  if Tool.StartBackup(SongPaths, GetBackupBase.Append(Path(NewBackupName + FULL_BACKUP_SUFFIX))) then
+    Task := etBackup
+  else
+    ScreenPopupError.ShowPopup(Language.Translate('FILE_ENCODING_BACKUP_ERROR'));
+end;
+
+procedure TScreenFileEncoding.OpenBackup(const Dir: IPath);
+begin
+  if Tool.StartReadBackup(Dir) then
+    Task := etReadBackup
   else
     ScreenPopupError.ShowPopup(Language.Translate('FILE_ENCODING_RESTORE_ERROR'));
 end;
 
-// also replaces the files that were changed after the conversion
-procedure TScreenFileEncoding.RestoreAgain;
+procedure TScreenFileEncoding.StartRestore;
 begin
-  StartRestore(BackupDir, true);
+  // everything that is part of the backup is restored
+  ReadSongNames;
+  Tool.OnRename := RenameSong;
+  if Tool.StartRestore then
+    Task := etRestore
+  else
+    ScreenPopupError.ShowPopup(Language.Translate('FILE_ENCODING_RESTORE_ERROR'));
 end;
 
 procedure TScreenFileEncoding.RunStartupCheck;
@@ -574,7 +649,7 @@ begin
 
   if (StartupCheck = scWaiting) then
   begin
-    Tool.StartCheck(SongPaths);
+    StartCheck;
     StartupCheck := scRunning;
   end;
 
