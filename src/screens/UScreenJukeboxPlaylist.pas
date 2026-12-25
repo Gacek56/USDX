@@ -265,6 +265,9 @@ begin
   if not Help.SetHelpID(ID) then
     Log.LogError('No Entry for Help-ID ' + ID + ' (ScreenJukeboxPlaylist)');
 
+  // the categories depend on the selected song folder
+  SetPlaylists;
+
 end;
 
 procedure TScreenJukeboxPlaylist.InitJukebox;
