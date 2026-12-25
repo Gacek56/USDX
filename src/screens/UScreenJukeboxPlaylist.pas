@@ -323,6 +323,13 @@ begin
       ScreenJukebox.AddSongToJukeboxList(PlaylistMan.PlayLists[Playlist2].Items[I].SongID);
     end;
 
+    // none of the songs is in the selected song folder
+    if (Length(ScreenJukebox.JukeboxVisibleSongs) = 0) then
+    begin
+      ScreenPopupError.ShowPopup(Language.Translate('PARTY_MODE_JUKEBOX_NO_SONGS'));
+      Exit;
+    end;
+
     ScreenJukebox.CurrentSongID := ScreenJukebox.JukeboxVisibleSongs[0];
 
     FadeTo(@ScreenJukebox);

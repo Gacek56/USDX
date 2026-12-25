@@ -167,6 +167,7 @@ type
       Tabs:           integer;
       TabsAtStartup:  integer; // Tabs at Startup fix
       Sorting:        integer;
+      SongFolder:     UTF8String; // only show songs of this folder below the song dir (empty: all)
       ShowScores:     integer;
       ShowWebScore:   integer;
       Debug:          integer;
@@ -1810,6 +1811,9 @@ begin
   // Song Sorting
   Sorting := ReadArrayIndex(ISorting, IniFile, 'Game', 'Sorting', Ord(sArtist));
 
+  // Song Folder (preselection by the name of the first folder below the song dir)
+  SongFolder := Trim(IniFile.ReadString('Game', 'SongFolder', ''));
+
   // Show Score
   ShowScores := ReadArrayIndex(IShowScores, IniFile, 'Game', 'ShowScores', IGNORE_INDEX, 'On');
 
@@ -2139,6 +2143,9 @@ begin
 
     // Sorting
     IniFile.WriteString('Game', 'Sorting', ISorting[Sorting]);
+
+    // Song Folder
+    IniFile.WriteString('Game', 'SongFolder', SongFolder);
 
     // Show Scores
     IniFile.WriteString('Game', 'ShowScores', IShowScores[ShowScores]);
