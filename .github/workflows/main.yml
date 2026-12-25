@@ -5,11 +5,7 @@ on:
     branches:
       - master
   pull_request:
-  # Run every day at 5:40.
   workflow_dispatch:
-  
-  schedule:
-    - cron:  '40 5 * * *'
 jobs:
   build_windows:
     name: Build for Windows
