@@ -1,6 +1,10 @@
 ## About this fork
 
-This is a fork of [UltraStar Deluxe](https://github.com/UltraStar-Deluxe/USDX) with some additional features. Each change has its own branch based on the original game, and one branch contains all of them.
+This is a fork of [UltraStar Deluxe](https://github.com/UltraStar-Deluxe/USDX) with some additional features.
+
+**Based on the original version:** 2026.12.1+dev, development state of 2026-12-25 (commit [`1931780`](https://github.com/UltraStar-Deluxe/USDX/commit/1931780))
+
+Each change has its own branch based on the original game, and one branch contains all of them:
 
 | Branch | Content |
 |---|---|
@@ -9,15 +13,13 @@ This is a fork of [UltraStar Deluxe](https://github.com/UltraStar-Deluxe/USDX) w
 | [`song-folder-selection`](https://github.com/Gacek56/USDX/tree/song-folder-selection) | Choose a song folder before sing, party and jukebox |
 | [`Polish_letters`](https://github.com/Gacek56/USDX/tree/Polish_letters) | Covers for the Polish letters when songs are sorted by artist or title |
 
-Builds for Windows and Linux are available under [Actions](https://github.com/Gacek56/USDX/actions) (GitHub login required).
-
-The original description of the game follows below.
+The original description of the game follows below. Parts that were changed for this fork are marked with *(this fork)*.
 
 ---
 
 # UltraStar Deluxe
 
-[![Build Status](https://github.com/UltraStar-Deluxe/USDX/actions/workflows/main.yml/badge.svg)](https://github.com/UltraStar-Deluxe/USDX/actions/workflows/main.yml)
+[![Build Status](https://github.com/Gacek56/USDX/actions/workflows/main.yml/badge.svg?branch=all-changes)](https://github.com/Gacek56/USDX/actions/workflows/main.yml?query=branch%3Aall-changes)
 [![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 
 Official Project Website: https://usdx.eu/
@@ -32,12 +34,50 @@ Many features have been added like party mode, theme support and support for mor
 The improved stability and code quality of USDX enabled ports to Linux and macOS.
 
 ### 2. Installation
-Currently, the following installation channels are offered:
+#### This version *(this fork)*
+1. Open the [builds of `all-changes`](https://github.com/Gacek56/USDX/actions?query=branch%3Aall-changes) (GitHub login required) and choose the latest successful one.
+2. Download the file for your system under *Artifacts*:
+   - `UltraStarDeluxe-windows-portable-...`: Windows, unpack it to a new folder and start `ultrastardx.exe`
+   - `UltraStarDeluxe-windows-installer-...`: Windows installer
+   - `UltraStarDeluxe-linux-...`: Linux AppImage
+
+There are no builds for macOS.
+
+#### Original game
+These installation channels contain the original game **without the changes of this fork**:
 - installer (or portable version) for [the latest release](https://github.com/UltraStar-Deluxe/USDX/releases/latest)
 - flatpak from [flathub](https://flathub.org/apps/eu.usdx.UltraStarDeluxe)
 - Arch Linux [AUR](https://aur.archlinux.org/packages/ultrastardx-git)
 
 ### 3. Configuration
+The options are stored in `config.ini`. All options of this fork can also be changed in the game.
+
+#### File encoding tool *(this fork, branch `file-encoding-tool`)*
+In the game: *Tools » File encoding*
+
+| Option in section `[Game]` | Default | Meaning |
+|---|---|---|
+| `FileEncodingBackup` | `On` | Make a backup of the files before they are changed |
+| `FileEncodingScores` | `On` | Also adjust scores and playlists to the corrected artist and title |
+| `FileEncodingAtStart` | `Off` | Check the files in the background after the start |
+| `FileEncodingRemoveEncoding`, `...Resolution`, `...Empty`, `...Album`, `...Source`, `...Youtube`, `...Length`, `...Fixer` | `Off` | Remove this header field, for example `#ENCODING` |
+
+The backups are stored in the folder `songs_encoding_backup` next to the `songs` folder of the game, never inside of a song folder. They only contain the `.txt` files (and a copy of the scores and playlists), no music, videos or pictures.
+
+#### Song folder selection *(this fork, branch `song-folder-selection`)*
+In the game: *Tools » Options » Game*
+
+| Option in section `[Game]` | Default | Meaning |
+|---|---|---|
+| `SongFolderMenu` | `On` | Show the folder selection before sing, party and jukebox |
+| `SongFolder` | empty | The folder that was chosen last, empty for all songs |
+
+The selection is shown if there are at least two folders with songs below the song directory.
+
+#### Polish letters *(this fork, branch `Polish_letters`)*
+There is no option. The covers are shown in the song selection if tabs are turned on and the songs are sorted by artist or title (*Tools » Options » Game*, or `Tabs=On` and `Sorting=Artist` or `Sorting=Title`).
+
+#### Original game
 - To set additional song directories change your config.ini like this:
 ```ini
   [Directories]
