@@ -5,11 +5,7 @@ on:
     branches:
       - master
   pull_request:
-  # Run every day at 5:40.
   workflow_dispatch:
-  
-  schedule:
-    - cron:  '40 5 * * *'
 jobs:
   build_windows:
     name: Build for Windows
@@ -101,6 +97,7 @@ jobs:
           if-no-files-found: error
 
   build_mac:
+    if: false # no macOS runners available for this fork, remove this line to build again
     name: Build for MacOS (${{ matrix.cpu_name }})
     runs-on: macos-15
     strategy:
