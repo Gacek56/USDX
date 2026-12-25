@@ -1,3 +1,20 @@
+## About this fork
+
+This is a fork of [UltraStar Deluxe](https://github.com/UltraStar-Deluxe/USDX) with some additional features. Each change has its own branch based on the original game, and one branch contains all of them.
+
+| Branch | Content |
+|---|---|
+| [`all-changes`](https://github.com/Gacek56/USDX/tree/all-changes) | **Complete version with all changes below** |
+| [`file-encoding-tool`](https://github.com/Gacek56/USDX/tree/file-encoding-tool) | Finds song files that are not UTF-8, converts them and restores them from backups |
+| [`song-folder-selection`](https://github.com/Gacek56/USDX/tree/song-folder-selection) | Choose a song folder before sing, party and jukebox |
+| [`Polish_letters`](https://github.com/Gacek56/USDX/tree/Polish_letters) | Covers for the Polish letters when songs are sorted by artist or title |
+
+Builds for Windows and Linux are available under [Actions](https://github.com/Gacek56/USDX/actions) (GitHub login required).
+
+The original description of the game follows below.
+
+---
+
 # UltraStar Deluxe
 
 [![Build Status](https://github.com/UltraStar-Deluxe/USDX/actions/workflows/main.yml/badge.svg)](https://github.com/UltraStar-Deluxe/USDX/actions/workflows/main.yml)
