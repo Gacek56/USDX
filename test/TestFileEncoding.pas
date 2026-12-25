@@ -166,7 +166,7 @@ function ReadBytes(const Filename: IPath): TBytes;
 var
   Stream: TBinaryFileStream;
 begin
-  Stream := TBinaryFileStream.Create(Filename, fmOpenRead);
+  Stream := TBinaryFileStream.Create(Filename, fmOpenRead or fmShareDenyNone);
   SetLength(Result, Stream.Size);
   if (Length(Result) > 0) then
     Stream.ReadBuffer(Result[0], Length(Result));
@@ -202,6 +202,7 @@ var
   Backups: TEncodingBackupArray;
   Renames: TRenames;
   I: integer;
+  Lock: THandle;
 begin
   Base := Path(UTF8String(GetTempDir) + 'usdx_test_' + IntToStr(GetTickCount64)).AppendPathDelim();
   Songs := Base.Append(Path('songs')).AppendPathDelim();
@@ -281,6 +282,16 @@ begin
   ToolCheck(Tool, Roots);
   Check(not Tool.StartConvert(D.Append(Path('x')), PATH_NONE) and Same(ReadBytes(B), DataB), 'no conversion without backup');
 
+  // the game keeps the score database open like this (SQLite)
+  Lock := FileOpen(D.ToWide(), fmOpenReadWrite or fmShareDenyNone);
+  Check(Lock <> THandle(-1), 'open a file twice');
+  Check(CopyOpenFile(D, Base.Append(Path('copy.db'))) and Same(ReadBytes(D), ReadBytes(Base.Append(Path('copy.db')))),
+    'copy a file that is opened by the game');
+  {$IFDEF MSWINDOWS}
+  Check(not FileSystem.CopyFile(D, Base.Append(Path('copy2.db')), true), 'the other copy function would fail');
+  {$ENDIF}
+  FileClose(Lock);
+
   // without backup
   Check(Tool.StartConvert(PATH_NONE, Base.Append(Path('only.log'))), 'conversion without backup');
   while Tool.ConvertStep do ;
@@ -292,6 +303,7 @@ end;
 
 begin
   SetMultiByteConversionCodePage(CP_UTF8);
+  SetMultiByteFileSystemCodePage(CP_UTF8);
   SetMultiByteRTLFileSystemCodePage(CP_UTF8);
   TestDetection;
   TestFiles;

@@ -197,6 +197,9 @@ function GetSongTextInfo(const Text: UTF8String; HeaderOnly: boolean = false): T
 function  NewBackupName: UTF8String;
 // directory that contains BACKUP_DIR, it is never one of the song directories
 function  FindBackupBase(const Preferred: IPath; const SongPaths: IInterfaceList): IPath;
+// Copies a file even if it is opened by the game, e.g. the score database.
+// FileSystem.CopyFile fails on Windows in this case.
+function  CopyOpenFile(const Source, Target: IPath): boolean;
 // newest first
 function  FindBackups(const BaseDir: IPath): TEncodingBackupArray;
 
@@ -1007,7 +1010,7 @@ end;
 
 { files }
 
-function ReadFile(const Filename: IPath; out Data: TBytes): boolean;
+function ReadFile(const Filename: IPath; out Data: TBytes; MaxSize: int64 = MAX_FILE_SIZE): boolean;
 var
   Stream: TBinaryFileStream;
 begin
@@ -1015,7 +1018,7 @@ begin
   try
     Stream := TBinaryFileStream.Create(Filename, fmOpenRead or fmShareDenyNone);
     try
-      if (Stream.Size > MAX_FILE_SIZE) then
+      if (Stream.Size > MaxSize) then
         Exit;
       SetLength(Data, Stream.Size);
       if (Length(Data) > 0) then
@@ -1051,6 +1054,13 @@ begin
   end;
 end;
 
+function CopyOpenFile(const Source, Target: IPath): boolean;
+var
+  Data: TBytes;
+begin
+  Result := ReadFile(Source, Data, High(longint)) and WriteNewFile(Target, Data);
+end;
+
 {*
  * The new content is written to a temporary file first, which replaces the
  * old file afterwards. So there is always a complete file, even if the game
@@ -1072,7 +1082,7 @@ begin
   begin
     {$IFDEF MSWINDOWS}
     Result := MoveFileExW(PWideChar(UnicodeString(Temp.ToWide())), PWideChar(UnicodeString(Filename.ToWide())),
-      MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH);
+      MOVEFILE_REPLACE_EXISTING);
     {$ELSE}
     if (fpStat(Filename.ToNative(), Info) = 0) then
       fpChmod(Temp.ToNative(), Info.st_mode and $1FF);

@@ -101,7 +101,6 @@ uses
   Classes,
   UDataBase,
   UDisplay,
-  UFilesystem,
   UGraphic,
   UHelp,
   UIni,
@@ -478,7 +477,7 @@ var
 begin
   Result := true;
   if (DataBase <> nil) and (DataBase.Filename <> nil) and DataBase.Filename.IsFile() then
-    Result := FileSystem.CopyFile(DataBase.Filename, Dir.Append(DataBase.Filename.GetName()), true);
+    Result := CopyOpenFile(DataBase.Filename, Dir.Append(DataBase.Filename.GetName()));
 
   if (PlaylistMan <> nil) and (Length(PlaylistMan.Playlists) > 0) then
   begin
@@ -486,8 +485,8 @@ begin
     if not PlaylistDir.CreateDirectory(true) then
       Result := false;
     for I := 0 to High(PlaylistMan.Playlists) do
-      if not FileSystem.CopyFile(PlaylistPath.Append(PlaylistMan.Playlists[I].Filename),
-         PlaylistDir.Append(PlaylistMan.Playlists[I].Filename), true) then
+      if not CopyOpenFile(PlaylistPath.Append(PlaylistMan.Playlists[I].Filename),
+         PlaylistDir.Append(PlaylistMan.Playlists[I].Filename)) then
         Result := false;
   end;
 end;
@@ -536,7 +535,7 @@ begin
   else if Dir.IsSet() and (Ini.FileEncodingScores = 1) and not CopyScores(Dir) then
   begin
     Tool.Cancel;
-    ScreenPopupError.ShowPopup(Language.Translate('FILE_ENCODING_BACKUP_ERROR'));
+    ScreenPopupError.ShowPopup(Language.Translate('FILE_ENCODING_SCORES_ERROR'));
   end
   else
     Task := etConvert;
