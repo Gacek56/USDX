@@ -286,11 +286,22 @@ jobs:
           FOUND=""
           if grep -q "^FILE_ENCODING_" "$GAME/languages/English.ini" || grep -aq "TScreenFileEncoding" "$GAME/ultrastardx.exe"; then FOUND="$FOUND encoding"; fi
           if grep -q "^SONG_FOLDER_" "$GAME/languages/English.ini" || grep -aq "TScreenSongFolder" "$GAME/ultrastardx.exe"; then FOUND="$FOUND folder"; fi
-          if ls "$GAME/covers/Artist" | grep -q "Ł"; then FOUND="$FOUND letters"; fi
+          if [ -f "$GAME/covers/Artist/ArtistL_stroke.jpg" ]; then FOUND="$FOUND letters"; fi
           FOUND=$(echo $FOUND)
           echo "expected: $EXPECTED"
           echo "found:    $FOUND"
           test "$EXPECTED" = "$FOUND"
+      - name: Check that the installer contains the same files
+        run: |
+          7z x -y -oinstaller-files builds/UltraStarDeluxe-windows-installer-*/*.exe > /dev/null
+          for DIR in covers languages themes; do
+            FROM=$(find installer-files -type d -name $DIR | head -n 1)
+            test -n "$FROM"
+            echo "$DIR: $(find "$FROM" -type f | wc -l) files"
+            for FILE in $(cd game && find $DIR -type f ! -name "*[^ -~]*" ! -name "* *"); do
+              cmp "game/$FILE" "$FROM/${FILE#$DIR/}"
+            done
+          done
       - name: Publish release
         run: |
           VERSION=$(sed "s/+dev$//" VERSION)
