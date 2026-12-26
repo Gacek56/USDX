@@ -39,7 +39,7 @@ This branch adds a tool that corrects the encoding of the song files. Older file
 - optional check in the background after the start
 
 ### 2. Installation
-There is no separate download for this branch. This change is also part of the complete version, see [the installation of `all-mods-included`](https://github.com/Gacek56/USDX/tree/all-mods-included#2-installation). To use only this change, compile this branch, see [Compiling](#5-compiling).
+There is no separate download for this branch. This change is also part of the complete version, see [the installation of `all-mods-included`](https://github.com/Gacek56/USDX/tree/all-mods-included#2-installation). To use only this change, the game has to be compiled from this branch, see the [instructions for compiling](https://github.com/Gacek56/USDX/blob/file-encoding-tool/COMPILING.md).
 
 ### 3. Configuration
 Only the options that were added by this branch are described here. For all other options see the [original page](https://github.com/UltraStar-Deluxe/USDX#3-configuration).
