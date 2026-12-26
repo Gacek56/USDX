@@ -6,6 +6,11 @@ on:
       - all-mods-included
   pull_request:
   workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to build and to publish as release (empty - only build the selected branch)
+        required: false
+        default: ''
 jobs:
   build_windows:
     name: Build for Windows
@@ -17,6 +22,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.branch }}
       - name: Determine version
         run: |
           $VNAME=$(cat VERSION | sed "s/+dev$/+dev-$(git rev-parse --short HEAD)/")
@@ -118,6 +125,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.branch }}
       - name: Determine version
         run: |
           VNAME=$(cat VERSION | sed "s/+dev$/+dev-$(git rev-parse --short HEAD)/")
@@ -204,6 +213,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.branch }}
       - name: Determine version
         run: |
           VNAME=$(cat VERSION | sed "s/+dev$/+dev-$(git rev-parse --short HEAD)/")
@@ -240,3 +251,73 @@ jobs:
           name: UltraStarDeluxe-linux${{ matrix.file_suffix }}-${{ env.versionName }}
           path: UltraStarDeluxe-linux${{ matrix.file_suffix }}-${{ env.versionName }}.AppImage
           if-no-files-found: error
+
+  # Creates or replaces the release of one branch of this fork
+  publish:
+    name: Publish ${{ inputs.branch }}
+    if: inputs.branch != ''
+    needs: [build_windows, build_linux]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      BRANCH: ${{ inputs.branch }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.branch }}
+      - name: Download builds
+        uses: actions/download-artifact@v6
+        with:
+          pattern: UltraStarDeluxe-*
+          path: builds
+      - name: Check that only the changes of this branch are included
+        run: |
+          case "$BRANCH" in
+            all-mods-included)     EXPECTED="encoding folder letters" ;;
+            file-encoding-tool)    EXPECTED="encoding" ;;
+            song-folder-selection) EXPECTED="folder" ;;
+            Polish_letters)        EXPECTED="letters" ;;
+            *) echo "Unknown branch $BRANCH"; exit 1 ;;
+          esac
+          GAME=$(echo builds/UltraStarDeluxe-windows-portable-*)
+          FOUND=""
+          if grep -q "^FILE_ENCODING_" "$GAME/languages/English.ini" || grep -aq "TScreenFileEncoding" "$GAME/ultrastardx.exe"; then FOUND="$FOUND encoding"; fi
+          if grep -q "^SONG_FOLDER_" "$GAME/languages/English.ini" || grep -aq "TScreenSongFolder" "$GAME/ultrastardx.exe"; then FOUND="$FOUND folder"; fi
+          if ls "$GAME/covers/Artist" | grep -q "Ł"; then FOUND="$FOUND letters"; fi
+          FOUND=$(echo $FOUND)
+          echo "expected: $EXPECTED"
+          echo "found:    $FOUND"
+          test "$EXPECTED" = "$FOUND"
+      - name: Publish release
+        run: |
+          VERSION=$(sed "s/+dev$//" VERSION)
+          TAG="$VERSION-$BRANCH"
+          COMMIT=$(git rev-parse HEAD)
+          NAME="UltraStarDeluxe-$BRANCH"
+          LATEST=false
+          case "$BRANCH" in
+            all-mods-included)     LATEST=true; TITLE="Complete version with all changes"; TEXT="File encoding tool, song folder selection and covers for the Polish letters." ;;
+            file-encoding-tool)    TITLE="File encoding tool"; TEXT="Finds song files that are not UTF-8, converts them and restores them from backups." ;;
+            song-folder-selection) TITLE="Song folder selection"; TEXT="Choose a song folder before sing, party and jukebox." ;;
+            Polish_letters)        TITLE="Polish letters"; TEXT="Covers for the Polish letters when songs are sorted by artist or title. The covers can also be added to an installed game, see the description of the branch." ;;
+          esac
+          mkdir release
+          mv builds/UltraStarDeluxe-windows-portable-* "$NAME"
+          zip -qr "release/$NAME-windows-portable.zip" "$NAME"
+          mv builds/UltraStarDeluxe-windows-installer-*/*.exe "release/$NAME-windows-installer.exe"
+          mv builds/UltraStarDeluxe-linux-aarch64-*/*.AppImage "release/$NAME-linux-aarch64.AppImage"
+          mv builds/UltraStarDeluxe-linux-*/*.AppImage "release/$NAME-linux-x86_64.AppImage"
+          if [ "$BRANCH" = Polish_letters ]; then (cd game && zip -qr "../release/$NAME-only-covers.zip" covers); fi
+          cat > notes.md <<EOF
+          **Unofficial version** of [UltraStar Deluxe](https://github.com/UltraStar-Deluxe/USDX), not made or supported by its developers.
+
+          $TEXT
+
+          - Branch: [\`$BRANCH\`](https://github.com/$GITHUB_REPOSITORY/tree/$BRANCH) (commit $COMMIT)
+          - Based on the original version $(cat VERSION), commit UltraStar-Deluxe/USDX@1931780
+          EOF
+          gh release delete "$TAG" --cleanup-tag --yes || true
+          gh release create "$TAG" release/* --target "$COMMIT" --title "$TITLE ($VERSION)" --notes-file notes.md --latest=$LATEST
