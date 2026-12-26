@@ -31,7 +31,15 @@ This is a copy (fork) of UltraStar Deluxe, a free and open source karaoke game. 
 This branch adds the missing covers for the letters Ą, Ć, Ę, Ł, Ń, Ó, Ś, Ź and Ż, one set for artists and one for titles. Without them the game shows a default picture for these letters. The covers are based on the existing ones, there is no change of the code.
 
 ### 2. Installation
-There is no separate download for this branch. This change is also part of the complete version, see [the installation of `all-mods-included`](https://github.com/Gacek56/USDX/tree/all-mods-included#2-installation). To use only this change, compile this branch, see [Compiling](#5-compiling).
+The covers can be added to an installed UltraStar Deluxe, compiling is not necessary:
+
+1. Close the game and make a copy of its `covers` folder.
+2. [Download this branch as ZIP file](https://github.com/Gacek56/USDX/archive/refs/heads/Polish_letters.zip) and unpack it.
+3. Copy the folder `game/covers` from the ZIP file into the folder of the game and replace the existing files.
+
+If you have changed `covers.ini` yourself, add only the new lines for the Polish letters instead of replacing the file.
+
+The covers are also part of the complete version, see [the installation of `all-mods-included`](https://github.com/Gacek56/USDX/tree/all-mods-included#2-installation).
 
 ### 3. Configuration
 Only the options that were added by this branch are described here. For all other options see the [original page](https://github.com/UltraStar-Deluxe/USDX#3-configuration).
