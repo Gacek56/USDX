@@ -293,13 +293,16 @@ jobs:
           test "$EXPECTED" = "$FOUND"
       - name: Check that the installer contains the same files
         run: |
+          GAME=$(echo builds/UltraStarDeluxe-windows-portable-*)
           7z x -y -oinstaller-files builds/UltraStarDeluxe-windows-installer-*/*.exe > /dev/null
           for DIR in covers languages themes; do
             FROM=$(find installer-files -type d -name $DIR | head -n 1)
             test -n "$FROM"
-            echo "$DIR: $(find "$FROM" -type f | wc -l) files"
-            for FILE in $(cd game && find $DIR -type f ! -name "*[^ -~]*" ! -name "* *"); do
-              cmp "game/$FILE" "$FROM/${FILE#$DIR/}"
+            COUNT=$(find "$FROM" -type f | wc -l)
+            echo "$DIR: $COUNT files"
+            test "$COUNT" = "$(find "$GAME/$DIR" -type f | wc -l)"
+            for FILE in $(cd "$GAME" && find $DIR -type f ! -name "*[^ -~]*" ! -name "* *"); do
+              cmp "$GAME/$FILE" "$FROM/${FILE#$DIR/}"
             done
           done
       - name: Publish release
