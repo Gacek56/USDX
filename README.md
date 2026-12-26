@@ -31,15 +31,24 @@ This is a copy (fork) of UltraStar Deluxe, a free and open source karaoke game. 
 This branch adds the missing covers for the letters Ą, Ć, Ę, Ł, Ń, Ó, Ś, Ź and Ż, one set for artists and one for titles. Without them the game shows a default picture for these letters. The covers are based on the existing ones, there is no change of the code.
 
 ### 2. Installation
-The covers can be added to an installed UltraStar Deluxe, compiling is not necessary:
+#### Only the covers
+They can be added to an installed UltraStar Deluxe:
 
 1. Close the game and make a copy of its `covers` folder.
-2. [Download this branch as ZIP file](https://github.com/Gacek56/USDX/archive/refs/heads/Polish_letters.zip) and unpack it.
-3. Copy the folder `game/covers` from the ZIP file into the folder of the game and replace the existing files.
+2. Download [UltraStarDeluxe-Polish_letters-only-covers.zip](https://github.com/Gacek56/USDX/releases/download/2026.12.1-Polish_letters/UltraStarDeluxe-Polish_letters-only-covers.zip) and unpack it.
+3. Copy the folder `covers` from the ZIP file into the folder of the game and replace the existing files.
 
 If you have changed `covers.ini` yourself, add only the new lines for the Polish letters instead of replacing the file.
 
-The covers are also part of the complete version, see [the installation of `all-mods-included`](https://github.com/Gacek56/USDX/tree/all-mods-included#2-installation).
+#### Complete game with the covers
+| System | Download |
+|---|---|
+| Windows, without installation | [UltraStarDeluxe-Polish_letters-windows-portable.zip](https://github.com/Gacek56/USDX/releases/download/2026.12.1-Polish_letters/UltraStarDeluxe-Polish_letters-windows-portable.zip), unpack it and start `ultrastardx.exe` |
+| Windows, installer | [UltraStarDeluxe-Polish_letters-windows-installer.exe](https://github.com/Gacek56/USDX/releases/download/2026.12.1-Polish_letters/UltraStarDeluxe-Polish_letters-windows-installer.exe) |
+| Linux (x86_64) | [UltraStarDeluxe-Polish_letters-linux-x86_64.AppImage](https://github.com/Gacek56/USDX/releases/download/2026.12.1-Polish_letters/UltraStarDeluxe-Polish_letters-linux-x86_64.AppImage) |
+| Linux (ARM64) | [UltraStarDeluxe-Polish_letters-linux-aarch64.AppImage](https://github.com/Gacek56/USDX/releases/download/2026.12.1-Polish_letters/UltraStarDeluxe-Polish_letters-linux-aarch64.AppImage) |
+
+All versions of this fork are listed under [Releases](https://github.com/Gacek56/USDX/releases). They are unofficial and not digitally signed, so Windows may show a warning. There are no builds for macOS.
 
 ### 3. Configuration
 Only the options that were added by this branch are described here. For all other options see the [original page](https://github.com/UltraStar-Deluxe/USDX#3-configuration).
