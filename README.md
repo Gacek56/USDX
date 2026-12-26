@@ -13,8 +13,6 @@ Each change has its own branch based on the original game, and one branch contai
 | [`song-folder-selection`](https://github.com/Gacek56/USDX/tree/song-folder-selection) | Choose a song folder before sing, party and jukebox |
 | [`Polish_letters`](https://github.com/Gacek56/USDX/tree/Polish_letters) | Covers for the Polish letters when songs are sorted by artist or title |
 
-The original description of the game follows below. Parts that were changed for this fork are marked with *(this fork)*.
-
 ---
 
 # UltraStar Deluxe
@@ -28,10 +26,9 @@ Official Project Website: https://usdx.eu/
 
 
 ### 1. About
-UltraStar Deluxe (USDX) is a free and open source karaoke game. It allows up to six players to sing along with music using microphones in order to score points, depending on the pitch of the voice and the rhythm of singing.
-UltraStar Deluxe is a fork of the original UltraStar (developed by corvus5).
-Many features have been added like party mode, theme support and support for more audio and video formats.
-The improved stability and code quality of USDX enabled ports to Linux and macOS.
+This is a copy (fork) of UltraStar Deluxe, a free and open source karaoke game. The original game and its developers can be found at https://github.com/UltraStar-Deluxe/USDX, the project website is https://usdx.eu/.
+
+This version contains the additional features listed above. Everything else is the same as in the original game.
 
 ### 2. Installation
 #### This version *(this fork)*
@@ -50,7 +47,7 @@ These installation channels contain the original game **without the changes of t
 - Arch Linux [AUR](https://aur.archlinux.org/packages/ultrastardx-git)
 
 ### 3. Configuration
-The options are stored in `config.ini`. All options of this fork can also be changed in the game.
+Only the options that were added by this fork are described here. They are stored in `config.ini` and can also be changed in the game. For all other options see the [original page](https://github.com/UltraStar-Deluxe/USDX#3-configuration).
 
 #### File encoding tool *(this fork, branch `file-encoding-tool`)*
 In the game: *Tools » File encoding*
@@ -77,26 +74,8 @@ The selection is shown if there are at least two folders with songs below the so
 #### Polish letters *(this fork, branch `Polish_letters`)*
 There is no option. The covers are shown in the song selection if tabs are turned on and the songs are sorted by artist or title (*Tools » Options » Game*, or `Tabs=On` and `Sorting=Artist` or `Sorting=Title`).
 
-#### Original game
-- To set additional song directories change your config.ini like this:
-```ini
-  [Directories]
-  SongDir1=C:\Users\My\Music\MyUSDXSongs
-  SongDir2=F:\EvenMoreUSDXSongs
-  SongDir...=... (some more directories)
-```
-- To enable joypad support change config.ini `Joypad=Off` to `Joypad=On`
-- To enable 2 or 3 player each on 2 screens, disable the full screen mode, extend your desktop horizontally and set the resolution to fill one screen. Then, in the config.ini set `Screens=2` and restart the game.
-- The primary folder for songs on macOS is `$HOME/Music/UltraStar Deluxe`, which is created when UltraStar Deluxe is run for the first time.
-- On macOS, by default the `config.ini` file is created in `$HOME/Library/Application Support/UltraStarDeluxe` when UltraStar Deluxe is run for the first time.
-- When running in borderless fullscreen mode, the monitor it runs on can be configured by setting `Graphics.PositionX/Y` to an offset in pixels.
-- If installed via the flatpak package, the primary song folder is `~/.var/app/eu.usdx.UltraStarDeluxe/.ultrastardx/songs/` and the config.ini is located in `~/.var/app/eu.usdx.UltraStarDeluxe/.ultrastardx/` by default. To configure additional song directories, they first need to be made accessible to the flatpak app using the command: `flatpak override eu.usdx.UltraStarDeluxe --filesystem=/your/new/songfolder` - Afterwards, the directory can be added to the config.ini file as usual.
-
 ### 4. Further documentation
-The [documentation](https://usdx.eu/docs/) contains more information on:
-* [Command-line parameters](https://usdx.eu/docs/command-line-parameters/)
-* [Controls](https://usdx.eu/docs/controls/)
-* [Customization](https://usdx.eu/docs/customization/)
+See the original page of the UltraStar Deluxe project: https://github.com/UltraStar-Deluxe/USDX#4-further-documentation
 
 ### 5. Compiling
 The game has an Autotools-based buildsystem and can be compiled by running `./autogen.sh && ./configure [--enable-debug] && make`. The executable will be `game/ultrastardx[.exe]`.
