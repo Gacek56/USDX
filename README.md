@@ -32,13 +32,14 @@ This version contains the additional features listed above. Everything else is t
 
 ### 2. Installation
 #### This version *(this fork)*
-1. Open the [builds of `all-mods-included`](https://github.com/Gacek56/USDX/actions?query=branch%3Aall-mods-included) (GitHub login required) and choose the latest successful one.
-2. Download the file for your system under *Artifacts*:
-   - `UltraStarDeluxe-windows-portable-...`: Windows, unpack it to a new folder and start `ultrastardx.exe`
-   - `UltraStarDeluxe-windows-installer-...`: Windows installer
-   - `UltraStarDeluxe-linux-...`: Linux AppImage
+| System | Download |
+|---|---|
+| Windows, without installation | [UltraStarDeluxe-all-mods-included-windows-portable.zip](https://github.com/Gacek56/USDX/releases/download/2026.12.1-all-mods-included/UltraStarDeluxe-all-mods-included-windows-portable.zip), unpack it and start `ultrastardx.exe` |
+| Windows, installer | [UltraStarDeluxe-all-mods-included-windows-installer.exe](https://github.com/Gacek56/USDX/releases/download/2026.12.1-all-mods-included/UltraStarDeluxe-all-mods-included-windows-installer.exe) |
+| Linux (x86_64) | [UltraStarDeluxe-all-mods-included-linux-x86_64.AppImage](https://github.com/Gacek56/USDX/releases/download/2026.12.1-all-mods-included/UltraStarDeluxe-all-mods-included-linux-x86_64.AppImage) |
+| Linux (ARM64) | [UltraStarDeluxe-all-mods-included-linux-aarch64.AppImage](https://github.com/Gacek56/USDX/releases/download/2026.12.1-all-mods-included/UltraStarDeluxe-all-mods-included-linux-aarch64.AppImage) |
 
-There are no builds for macOS.
+All versions of this fork are listed under [Releases](https://github.com/Gacek56/USDX/releases). They are unofficial and not digitally signed, so Windows may show a warning. There are no builds for macOS.
 
 #### Original game
 These installation channels contain the original game **without the changes of this fork**:
