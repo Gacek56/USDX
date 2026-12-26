@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches:
-      - master
+      - all-mods-included
   pull_request:
   workflow_dispatch:
 jobs:

@@ -8,7 +8,7 @@ Each change has its own branch based on the original game, and one branch contai
 
 | Branch | Content |
 |---|---|
-| [`all-changes`](https://github.com/Gacek56/USDX/tree/all-changes) | **Complete version with all changes below** |
+| [`all-mods-included`](https://github.com/Gacek56/USDX/tree/all-mods-included) | **Complete version with all changes below** |
 | [`file-encoding-tool`](https://github.com/Gacek56/USDX/tree/file-encoding-tool) | Finds song files that are not UTF-8, converts them and restores them from backups |
 | [`song-folder-selection`](https://github.com/Gacek56/USDX/tree/song-folder-selection) | Choose a song folder before sing, party and jukebox |
 | [`Polish_letters`](https://github.com/Gacek56/USDX/tree/Polish_letters) | Covers for the Polish letters when songs are sorted by artist or title |
@@ -17,7 +17,7 @@ Each change has its own branch based on the original game, and one branch contai
 
 # UltraStar Deluxe
 
-[![Build Status](https://github.com/Gacek56/USDX/actions/workflows/main.yml/badge.svg?branch=all-changes)](https://github.com/Gacek56/USDX/actions/workflows/main.yml?query=branch%3Aall-changes)
+[![Build Status](https://github.com/Gacek56/USDX/actions/workflows/main.yml/badge.svg?branch=all-mods-included)](https://github.com/Gacek56/USDX/actions/workflows/main.yml?query=branch%3Aall-mods-included)
 [![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 
 Official Project Website: https://usdx.eu/
@@ -32,7 +32,7 @@ This version contains the additional features listed above. Everything else is t
 
 ### 2. Installation
 #### This version *(this fork)*
-1. Open the [builds of `all-changes`](https://github.com/Gacek56/USDX/actions?query=branch%3Aall-changes) (GitHub login required) and choose the latest successful one.
+1. Open the [builds of `all-mods-included`](https://github.com/Gacek56/USDX/actions?query=branch%3Aall-mods-included) (GitHub login required) and choose the latest successful one.
 2. Download the file for your system under *Artifacts*:
    - `UltraStarDeluxe-windows-portable-...`: Windows, unpack it to a new folder and start `ultrastardx.exe`
    - `UltraStarDeluxe-windows-installer-...`: Windows installer
