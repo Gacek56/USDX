@@ -39,7 +39,18 @@ This branch adds a tool that corrects the encoding of the song files. Older file
 - optional check in the background after the start
 
 ### 2. Installation
-There is no separate download for this branch. This change is also part of the complete version, see [the installation of `all-mods-included`](https://github.com/Gacek56/USDX/tree/all-mods-included#2-installation). To use only this change, the game has to be compiled from this branch, see the [instructions for compiling](https://github.com/Gacek56/USDX/blob/file-encoding-tool/COMPILING.md).
+These versions contain the original game and only the change of this branch:
+
+| System | Download |
+|---|---|
+| Windows, without installation | [UltraStarDeluxe-file-encoding-tool-windows-portable.zip](https://github.com/Gacek56/USDX/releases/download/2026.12.1-file-encoding-tool/UltraStarDeluxe-file-encoding-tool-windows-portable.zip), unpack it and start `ultrastardx.exe` |
+| Windows, installer | [UltraStarDeluxe-file-encoding-tool-windows-installer.exe](https://github.com/Gacek56/USDX/releases/download/2026.12.1-file-encoding-tool/UltraStarDeluxe-file-encoding-tool-windows-installer.exe) |
+| Linux (x86_64) | [UltraStarDeluxe-file-encoding-tool-linux-x86_64.AppImage](https://github.com/Gacek56/USDX/releases/download/2026.12.1-file-encoding-tool/UltraStarDeluxe-file-encoding-tool-linux-x86_64.AppImage) |
+| Linux (ARM64) | [UltraStarDeluxe-file-encoding-tool-linux-aarch64.AppImage](https://github.com/Gacek56/USDX/releases/download/2026.12.1-file-encoding-tool/UltraStarDeluxe-file-encoding-tool-linux-aarch64.AppImage) |
+
+All versions of this fork are listed under [Releases](https://github.com/Gacek56/USDX/releases). They are unofficial and not digitally signed, so Windows may show a warning. There are no builds for macOS.
+
+To compile it yourself, see the [instructions for compiling](https://github.com/Gacek56/USDX/blob/file-encoding-tool/COMPILING.md).
 
 ### 3. Configuration
 Only the options that were added by this branch are described here. For all other options see the [original page](https://github.com/UltraStar-Deluxe/USDX#3-configuration).
