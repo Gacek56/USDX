@@ -31,7 +31,18 @@ This is a copy (fork) of UltraStar Deluxe, a free and open source karaoke game. 
 This branch adds a screen to choose a song folder. It is shown before sing, party and jukebox and lists the first folder level below the song directory with the number of songs. Only the songs of the chosen folder are used then.
 
 ### 2. Installation
-There is no separate download for this branch. This change is also part of the complete version, see [the installation of `all-mods-included`](https://github.com/Gacek56/USDX/tree/all-mods-included#2-installation). To use only this change, the game has to be compiled from this branch, see the [instructions for compiling](https://github.com/Gacek56/USDX/blob/song-folder-selection/COMPILING.md).
+These versions contain the original game and only the change of this branch:
+
+| System | Download |
+|---|---|
+| Windows, without installation | [UltraStarDeluxe-song-folder-selection-windows-portable.zip](https://github.com/Gacek56/USDX/releases/download/2026.12.1-song-folder-selection/UltraStarDeluxe-song-folder-selection-windows-portable.zip), unpack it and start `ultrastardx.exe` |
+| Windows, installer | [UltraStarDeluxe-song-folder-selection-windows-installer.exe](https://github.com/Gacek56/USDX/releases/download/2026.12.1-song-folder-selection/UltraStarDeluxe-song-folder-selection-windows-installer.exe) |
+| Linux (x86_64) | [UltraStarDeluxe-song-folder-selection-linux-x86_64.AppImage](https://github.com/Gacek56/USDX/releases/download/2026.12.1-song-folder-selection/UltraStarDeluxe-song-folder-selection-linux-x86_64.AppImage) |
+| Linux (ARM64) | [UltraStarDeluxe-song-folder-selection-linux-aarch64.AppImage](https://github.com/Gacek56/USDX/releases/download/2026.12.1-song-folder-selection/UltraStarDeluxe-song-folder-selection-linux-aarch64.AppImage) |
+
+All versions of this fork are listed under [Releases](https://github.com/Gacek56/USDX/releases). They are unofficial and not digitally signed, so Windows may show a warning. There are no builds for macOS.
+
+To compile it yourself, see the [instructions for compiling](https://github.com/Gacek56/USDX/blob/song-folder-selection/COMPILING.md).
 
 ### 3. Configuration
 Only the options that were added by this branch are described here. For all other options see the [original page](https://github.com/UltraStar-Deluxe/USDX#3-configuration).
