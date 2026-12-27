@@ -1,4 +1,6 @@
+# Name in the list of runs: branch that is built and its version
 name: Build
+run-name: ${{ inputs.branch && format('{0} {1}', inputs.branch, inputs.version) || format('{0} (test, build {1})', github.head_ref || github.ref_name, github.run_number) }}
 
 on:
   push:
@@ -11,6 +13,12 @@ on:
         description: Branch to build and to publish as release (empty - only build the selected branch)
         required: false
         default: ''
+      version:
+        description: Version of this branch, for example 1.0 (needed if a branch is given)
+        required: false
+        default: ''
+env:
+  BUILD_NAME: ${{ inputs.branch && format('{0}-{1}', inputs.branch, inputs.version) || '' }}
 jobs:
   build_windows:
     name: Build for Windows
@@ -27,6 +35,7 @@ jobs:
       - name: Determine version
         run: |
           $VNAME=$(cat VERSION | sed "s/+dev$/+dev-$(git rev-parse --short HEAD)/")
+          if ($env:BUILD_NAME) { $VNAME="$env:BUILD_NAME-$VNAME" }
           echo "versionName=$VNAME" >> $env:GITHUB_ENV
       - name: Setup MSYS2
         uses: msys2/setup-msys2@v2
@@ -130,6 +139,7 @@ jobs:
       - name: Determine version
         run: |
           VNAME=$(cat VERSION | sed "s/+dev$/+dev-$(git rev-parse --short HEAD)/")
+          if [ -n "$BUILD_NAME" ]; then VNAME="$BUILD_NAME-$VNAME"; fi
           echo "versionName=$VNAME" >> $GITHUB_ENV
       - name: Set Deployment Target
         run: |
@@ -218,6 +228,7 @@ jobs:
       - name: Determine version
         run: |
           VNAME=$(cat VERSION | sed "s/+dev$/+dev-$(git rev-parse --short HEAD)/")
+          if [ -n "$BUILD_NAME" ]; then VNAME="$BUILD_NAME-$VNAME"; fi
           echo "versionName=$VNAME" >> $GITHUB_ENV
       - name: Cache build
         uses: actions/cache@v5
@@ -254,7 +265,7 @@ jobs:
 
   # Creates or replaces the release of one branch of this fork
   publish:
-    name: Publish ${{ inputs.branch }}
+    name: Publish ${{ inputs.branch }} ${{ inputs.version }}
     if: inputs.branch != ''
     needs: [build_windows, build_linux]
     runs-on: ubuntu-22.04
@@ -262,6 +273,7 @@ jobs:
       contents: write
     env:
       BRANCH: ${{ inputs.branch }}
+      BRANCH_VERSION: ${{ inputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout Repository
@@ -280,6 +292,7 @@ jobs:
             file-encoding-tool)    EXPECTED="encoding" ;;
             song-folder-selection) EXPECTED="folder" ;;
             Polish_letters)        EXPECTED="letters" ;;
+            only-song-path)        EXPECTED="songpath" ;;
             *) echo "Unknown branch $BRANCH"; exit 1 ;;
           esac
           GAME=$(echo builds/UltraStarDeluxe-windows-portable-*)
@@ -287,6 +300,7 @@ jobs:
           if grep -q "^FILE_ENCODING_" "$GAME/languages/English.ini" || grep -aq "TScreenFileEncoding" "$GAME/ultrastardx.exe"; then FOUND="$FOUND encoding"; fi
           if grep -q "^SONG_FOLDER_" "$GAME/languages/English.ini" || grep -aq "TScreenSongFolder" "$GAME/ultrastardx.exe"; then FOUND="$FOUND folder"; fi
           if [ -f "$GAME/covers/Artist/ArtistL_stroke.jpg" ]; then FOUND="$FOUND letters"; fi
+          if grep -aq "onlysongpath" "$GAME/ultrastardx.exe"; then FOUND="$FOUND songpath"; fi
           FOUND=$(echo $FOUND)
           echo "expected: $EXPECTED"
           echo "found:    $FOUND"
@@ -317,6 +331,7 @@ jobs:
             file-encoding-tool)    TITLE="File encoding tool"; TEXT="Finds song files that are not UTF-8, converts them and restores them from backups." ;;
             song-folder-selection) TITLE="Song folder selection"; TEXT="Choose a song folder before sing, party and jukebox." ;;
             Polish_letters)        TITLE="Polish letters"; TEXT="Covers for the Polish letters when songs are sorted by artist or title. The covers can also be added to an installed game, see the description of the branch." ;;
+            only-song-path)        TITLE="Only one song folder"; TEXT="Parameter \`-OnlySongPath <folder>\` starts the game with the songs of one folder only." ;;
           esac
           mkdir release
           mv builds/UltraStarDeluxe-windows-portable-* "$NAME"
@@ -330,8 +345,9 @@ jobs:
 
           $TEXT
 
+          - Version of this branch: $BRANCH_VERSION
           - Branch: [\`$BRANCH\`](https://github.com/$GITHUB_REPOSITORY/tree/$BRANCH) (commit $COMMIT)
           - Based on the original version $(cat VERSION), commit UltraStar-Deluxe/USDX@1931780
           EOF
           gh release delete "$TAG" --cleanup-tag --yes || true
-          gh release create "$TAG" release/* --target "$COMMIT" --title "$TITLE ($VERSION)" --notes-file notes.md --latest=$LATEST
+          gh release create "$TAG" release/* --target "$COMMIT" --title "$TITLE $BRANCH_VERSION ($VERSION)" --notes-file notes.md --latest=$LATEST
