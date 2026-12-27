@@ -83,6 +83,7 @@ implementation
 uses
   UGraphic,
   UHelp,
+  UCommandLine,
   UCommon,
   UIni,
   ULanguage,
@@ -362,8 +363,9 @@ end;
 function TScreenSongFolder.IsAvailable: boolean;
 begin
   // disabled in the options, or missing in a theme that is not based on the
-  // default theme
-  if (Ini.SongFolderMenu = 0) or
+  // default theme. With -onlysongpath the folder is already chosen, and the
+  // one that is remembered for the library must not be replaced.
+  if (Ini.SongFolderMenu = 0) or Params.OnlySongPath.IsSet or
      (Length(Theme.SongFolder.ButtonFolder.Text) < 2) then
   begin
     Result := false;

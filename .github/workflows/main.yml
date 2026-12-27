@@ -288,7 +288,7 @@ jobs:
       - name: Check that only the changes of this branch are included
         run: |
           case "$BRANCH" in
-            all-mods-included)     EXPECTED="encoding folder letters" ;;
+            all-mods-included)     EXPECTED="encoding folder letters songpath" ;;
             file-encoding-tool)    EXPECTED="encoding" ;;
             song-folder-selection) EXPECTED="folder" ;;
             Polish_letters)        EXPECTED="letters" ;;
@@ -327,7 +327,7 @@ jobs:
           NAME="UltraStarDeluxe-$BRANCH"
           LATEST=false
           case "$BRANCH" in
-            all-mods-included)     LATEST=true; TITLE="Complete version with all changes"; TEXT="File encoding tool, song folder selection and covers for the Polish letters." ;;
+            all-mods-included)     LATEST=true; TITLE="Complete version with all changes"; TEXT="File encoding tool, song folder selection, covers for the Polish letters and the parameter \`-OnlySongPath\`." ;;
             file-encoding-tool)    TITLE="File encoding tool"; TEXT="Finds song files that are not UTF-8, converts them and restores them from backups." ;;
             song-folder-selection) TITLE="Song folder selection"; TEXT="Choose a song folder before sing, party and jukebox." ;;
             Polish_letters)        TITLE="Polish letters"; TEXT="Covers for the Polish letters when songs are sorted by artist or title. The covers can also be added to an installed game, see the description of the branch." ;;

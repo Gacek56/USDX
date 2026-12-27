@@ -12,6 +12,7 @@ Each change has its own branch based on the original game, and one branch contai
 | [`file-encoding-tool`](https://github.com/Gacek56/USDX/tree/file-encoding-tool) | Finds song files that are not UTF-8, converts them and restores them from backups |
 | [`song-folder-selection`](https://github.com/Gacek56/USDX/tree/song-folder-selection) | Choose a song folder before sing, party and jukebox |
 | [`Polish_letters`](https://github.com/Gacek56/USDX/tree/Polish_letters) | Covers for the Polish letters when songs are sorted by artist or title |
+| [`only-song-path`](https://github.com/Gacek56/USDX/tree/only-song-path) | Parameter `-OnlySongPath` to start the game with the songs of one folder only |
 
 ---
 
@@ -74,6 +75,15 @@ The selection is shown if there are at least two folders with songs below the so
 
 #### Polish letters *(this fork, branch `Polish_letters`)*
 There is no option. The covers are shown in the song selection if tabs are turned on and the songs are sorted by artist or title (*Tools » Options » Game*, or `Tabs=On` and `Sorting=Artist` or `Sorting=Title`).
+
+#### Only one song folder *(this fork, branch `only-song-path`)*
+This is a command line parameter, there is no option in the game:
+
+```
+ultrastardx.exe -OnlySongPath "C:\New songs"
+```
+
+Only the songs of this folder and its subfolders are loaded, for example to test new songs before they are moved into the library. The `songs` folder of the game, the `SongDir` entries in `config.ini` and the song folder selection are ignored for this start, nothing of them is changed. Without the parameter the game starts as usual.
 
 ### 4. Further documentation
 See the original page of the UltraStar Deluxe project: https://github.com/UltraStar-Deluxe/USDX#4-further-documentation
