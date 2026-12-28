@@ -350,6 +350,7 @@ uses
   UAudioPlaybackBase,
   UGraphic,
   UHelp,
+  ULetterCovers,
   ULog,
   UMain,
   UMenuButton,
@@ -2308,7 +2309,7 @@ begin
     Song := CatSongs.Song[I];
 
     CoverFile := Song.Path.Append(Song.Cover);
-    if (not CoverFile.IsFile()) then
+    if (not CoverFile.IsFile()) and (not IsLetterCover(CoverFile)) then
       Song.Cover := PATH_NONE;
 
     if (Song.Cover.IsUnset) then
@@ -2345,7 +2346,7 @@ begin
     if not Assigned(CatSongs.Song[B].CoverTex) then
     begin
       CoverFile := CatSongs.Song[B].Path.Append(CatSongs.Song[B].Cover);
-      if not CoverFile.IsFile() then
+      if (not CoverFile.IsFile()) and (not IsLetterCover(CoverFile)) then
         CatSongs.Song[B].Cover := PATH_NONE;
 
       if CatSongs.Song[B].Cover.IsUnset then

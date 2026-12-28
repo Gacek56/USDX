@@ -51,6 +51,7 @@ type
     FontFamily: integer;
     FontStyle:  integer;
   end;
+  TFontFileArray = array of IPath;
 
 const
   ftRegular     = 0;
@@ -68,6 +69,11 @@ var
   CurrentFont: TFont;
   FontFamilyNames: array of UTF8String;
   FontSections: TStringList;
+
+{**
+ * Returns the font file of a font and its fallbacks as set in fonts.ini
+ *}
+function GetFontFiles(FontFamily, FontStyle: integer): TFontFileArray;
 
 procedure LoadFontFamilyNames;
 procedure BuildFonts;                         // builds all fonts
@@ -161,6 +167,50 @@ begin
 
   // close ini-file
   FontIni.Free;
+end;
+
+function GetFontFiles(FontFamily, FontStyle: integer): TFontFileArray;
+var
+  I, FallbackIndex: integer;
+  FontIni: TMemIniFile;
+  FontIniPath: IPath;
+  Sections: TStringList;
+
+  procedure AddFile(const Key: string);
+  var
+    FontFile: IPath;
+  begin
+    FontFile := FindFontFile(FontIniPath.GetDir, FontIni.ReadString(Sections[FontFamily], Key, ''));
+    if FontFile.IsFile then
+    begin
+      SetLength(Result, Length(Result) + 1);
+      Result[High(Result)] := FontFile;
+    end;
+  end;
+
+begin
+  SetLength(Result, 0);
+  for I := 0 to FontPaths.Count - 1 do
+  begin
+    FontIniPath := IPath(FontPaths[I]).Append('fonts.ini');
+    if FontIniPath.IsFile then
+    begin
+      FontIni := TMemIniFile.Create(FontIniPath.ToNative);
+      Sections := TStringList.Create;
+      try
+        FontIni.ReadSections(Sections);
+        if (FontFamily >= Sections.Count) then
+          Exit;
+        AddFile(FONT_STYLES[FontStyle] + 'File');
+        for FallbackIndex := 1 to 25 do
+          AddFile(FONT_STYLES[FontStyle] + 'FallbackFile' + IntToStr(FallbackIndex));
+      finally
+        Sections.Free;
+        FontIni.Free;
+      end;
+      Exit;
+    end;
+  end;
 end;
 
 procedure BuildFonts;

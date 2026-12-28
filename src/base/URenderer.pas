@@ -312,6 +312,7 @@ uses
   UCommandLine,
   UGraphic,
   UImage,
+  ULetterCovers,
   ULog,
   URenderer_OpenGL;
 
@@ -412,7 +413,10 @@ begin
     Result := CreateEmptyTexture(Identifier);
     Exit;
   end;
-  TexSurface := LoadImage(Identifier);
+  if IsLetterCover(Identifier) then
+    TexSurface := CreateLetterCover(Identifier)
+  else
+    TexSurface := LoadImage(Identifier);
   if not assigned(TexSurface) then
   begin
     Log.LogError('Could not load texture: "' + Identifier.ToNative +'" with type "'+ TextureTypeToStr(Typ) +'"',
