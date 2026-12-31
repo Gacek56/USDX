@@ -52,10 +52,10 @@ In the game: *Tools » Options » Game*
 
 | Option in section `[Game]` | Default | Meaning |
 |---|---|---|
-| `SongFolderMenu` | `On` | Show the folder selection before sing, party and jukebox |
+| `SongFolderMenu` | `Off` | Show the folder selection before sing, party and jukebox |
 | `SongFolder` | empty | The folder that was chosen last, empty for all songs |
 
-The selection is shown if there are at least two folders with songs below the song directory.
+The selection has to be turned on first. It is shown if there are at least two folders with songs below the song directory.
 
 ### 4. Further documentation
 See the original page of the UltraStar Deluxe project: https://github.com/UltraStar-Deluxe/USDX#4-further-documentation
