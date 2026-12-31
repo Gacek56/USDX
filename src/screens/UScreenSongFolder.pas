@@ -53,6 +53,7 @@ type
   TScreenSongFolder = class(TMenu)
     private
       Entries:      array of TSongFolderEntry; // the first one is "all songs"
+      EntriesVersion: cardinal;                // Songs.ListVersion of Entries
       Offset:       integer;                   // entry shown in the first row
       NextScreen:   PMenu;
       TextPosition: integer;
@@ -81,6 +82,7 @@ const
 implementation
 
 uses
+  Classes,
   UGraphic,
   UHelp,
   UCommon,
@@ -209,54 +211,100 @@ end;
 
 procedure TScreenSongFolder.UpdateEntries;
 var
-  I, J:    integer;
+  I, KeyIndex, EntryIndex: integer;
   CurSong: TSong;
-  Found:   boolean;
-  Entry:   TSongFolderEntry;
+  Key:     UTF8String;
+  Keys:    TStringList; // folder names in upper case, Objects: index in Entries
+
+  procedure SortEntries(Left, Right: integer);
+  var
+    L, R:  integer;
+    Pivot: UTF8String;
+    Entry: TSongFolderEntry;
+  begin
+    while (Left < Right) do
+    begin
+      L := Left;
+      R := Right;
+      Pivot := Entries[(Left + Right) div 2].Caption;
+      repeat
+        while (CompareCaptions(Entries[L].Caption, Pivot) < 0) do
+          Inc(L);
+        while (CompareCaptions(Entries[R].Caption, Pivot) > 0) do
+          Dec(R);
+        if (L <= R) then
+        begin
+          Entry := Entries[L];
+          Entries[L] := Entries[R];
+          Entries[R] := Entry;
+          Inc(L);
+          Dec(R);
+        end;
+      until (L > R);
+
+      // use recursion for the smaller part only
+      if (R - Left < Right - L) then
+      begin
+        SortEntries(Left, R);
+        Left := L;
+      end
+      else
+      begin
+        SortEntries(L, Right);
+        Right := R;
+      end;
+    end;
+  end;
+
 begin
+  // the folders only change if the songs are loaded again
+  if (Length(Entries) > 0) and (EntriesVersion = Songs.ListVersion) then
+    Exit;
+  EntriesVersion := Songs.ListVersion;
+
   SetLength(Entries, 1);
   Entries[0].Folder  := '';
   Entries[0].Caption := Language.Translate('PARTY_PLAYLIST_ALL');
   Entries[0].Count   := Songs.SongList.Count;
 
-  for I := 0 to Songs.SongList.Count - 1 do
-  begin
-    CurSong := TSong(Songs.SongList[I]);
+  Keys := TStringList.Create;
+  try
+    Keys.CaseSensitive := true;
+    Keys.UseLocale := false;
+    Keys.Sorted := true;
 
-    Found := false;
-    for J := 1 to High(Entries) do
+    for I := 0 to Songs.SongList.Count - 1 do
     begin
-      if (UTF8CompareText(Entries[J].Folder, CurSong.Folder) = 0) then
+      CurSong := TSong(Songs.SongList[I]);
+      Key := UTF8UpperCase(CurSong.Folder);
+
+      if Keys.Find(Key, KeyIndex) then
       begin
-        Inc(Entries[J].Count);
-        Found := true;
-        Break;
+        EntryIndex := PtrInt(Keys.Objects[KeyIndex]);
+        Inc(Entries[EntryIndex].Count);
+        Continue;
       end;
-    end;
 
-    if not Found then
-    begin
-      Entry.Folder  := CurSong.Folder;
-      Entry.Caption := CurSong.Folder;
-      Entry.Count   := 1;
+      EntryIndex := Length(Entries);
+      SetLength(Entries, EntryIndex + 1);
+      Keys.AddObject(Key, TObject(PtrInt(EntryIndex)));
+
+      Entries[EntryIndex].Folder  := CurSong.Folder;
+      Entries[EntryIndex].Caption := CurSong.Folder;
+      Entries[EntryIndex].Count   := 1;
 
       // songs directly in the song dir have its full path as folder
-      if (Pos(PathDelim, Entry.Caption) > 0) then
-        Entry.Caption := Language.Translate('SONG_FOLDER_NONE')
-      else if (LengthUTF8(Entry.Caption) > MAX_CAPTION_LENGTH) then
-        Entry.Caption := UTF8Copy(Entry.Caption, 1, MAX_CAPTION_LENGTH) + '...';
-
-      // insert sorted by name
-      J := Length(Entries);
-      SetLength(Entries, J + 1);
-      while (J > 1) and (CompareCaptions(Entries[J-1].Caption, Entry.Caption) > 0) do
-      begin
-        Entries[J] := Entries[J-1];
-        Dec(J);
-      end;
-      Entries[J] := Entry;
+      if (Pos(PathDelim, CurSong.Folder) > 0) then
+        Entries[EntryIndex].Caption := Language.Translate('SONG_FOLDER_NONE')
+      else if (LengthUTF8(CurSong.Folder) > MAX_CAPTION_LENGTH) then
+        Entries[EntryIndex].Caption := UTF8Copy(CurSong.Folder, 1, MAX_CAPTION_LENGTH) + '...';
     end;
+  finally
+    Keys.Free;
   end;
+
+  // the first entry (all songs) stays at the top
+  SortEntries(1, High(Entries));
 end;
 
 procedure TScreenSongFolder.UpdateRows;

@@ -105,6 +105,7 @@ type
     procedure Execute; override;
   public
     SongList: TList;            // array of songs
+    ListVersion: cardinal;      // changes whenever the songs are loaded (again)
 
     Selected: integer;        // selected song index
     constructor Create();
@@ -294,6 +295,8 @@ begin
 
   if fTotalSongsToLoad > 0 then
     UpdateSongLoadingProgress(true);
+
+  Inc(ListVersion);
 end;
 
 procedure TSongs.int_LoadSongList;
